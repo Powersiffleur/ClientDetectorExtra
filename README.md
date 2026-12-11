@@ -1,318 +1,167 @@
 # 🛡️ ClientDetectorExtra
 
-🇬🇧 **English** | 🇫🇷 [Français](README.fr.md)
+🇬🇧 [English](README.md) | 🇫🇷 **Français**
 
-**ClientDetectorExtra** is a high-performance client (brand) detection plugin designed for modern Minecraft servers. It identifies which client (Lunar, Forge, Fabric, etc.) your players are using, which mods they have installed, and keeps a full history of their clients, with full support for Bedrock players via Geyser.
+**ClientDetectorExtra** est un mod serveur Fabric qui indique la marque déclarée par chaque client, par exemple Vanilla, Fabric, Forge ou Lunar Client. Il liste les espaces de noms annoncés par les canaux du client, conserve l’historique des connexions dans SQLite et peut reconnaître les joueurs Bedrock via Geyser ou Floodgate.
 
----
-
-## 🚀 Features
-
-- **⚡ Extreme Performance:** Messages and config are cached, and history writes are batched, so joins stay lag-free even after a restart.
-- **🌌 Folia Compatibility:** Uses `foliascheduler` for thread-safe execution on multi-threaded servers.
-- **🎨 Full HEX & MiniMessage:** Hexadecimal colors, gradients, clickable links and hover text.
-- **🌍 Multi-Language:** English & French out of the box (`lang/en.yml`, `lang/fr.yml`), every message is customizable.
-- **📱 Geyser/Bedrock Support:** Detects Bedrock players (through the Floodgate API when installed).
-- **🧩 Mod Detection:** Lists a player's mods through the plugin channels registered by their client.
-- **📜 Client History (SQLite / MySQL):** Every join is saved. MySQL lets you share the history across your whole network.
-- **🔎 Player Lookup:** `/cdetect lookup <player>` sums everything up (even offline): last client, joins, clients used, strikes.
-- **📊 Stats Over Time:** Most used clients over a period (`/cdetect stats 7d`).
-- **📤 CSV Export:** `/cdetect export history|stats [duration]` to analyze your data in a spreadsheet.
-- **🔄 Client Change Alerts:** Get alerted when a player switches client between two logins or during a session.
-- **📢 Notifications & Discord Embeds:** In-game, console and Discord alerts (colors, player avatar, fields). Each admin can toggle their own alerts.
-- **⛔ Blacklist / Whitelist & Automated Actions:** Block forbidden clients **and mods**, or only allow specific clients, with custom actions (`KICK`, `BAN`, `COMMAND`, `MESSAGE`, `NOTIFY`).
-- **🔨 LiteBans / AdvancedBan Integration:** `BAN` actions use your punishment plugin (with reason and duration), or Paper's temporary bans in vanilla.
-- **🔁 Repeat Offenders:** A player kicked X times in Y minutes (rejoining in a loop) automatically gets a harsher punishment.
-- **📈 Graduated Punishments:** Warning, then kick, then ban: every strike is counted and has its own actions.
-- **👀 Observe Mode & Grace Delay:** Test your blacklist without punishing anyone, and give players a few seconds (on-screen title) before a kick or ban.
-- **🏷️ Configurable Client Names:** Aliases (`lunar` → `Lunar Client`) are set in the config, no update needed.
-- **🔌 PlaceholderAPI Support:** Ready-to-use placeholders for scoreboards, TAB, holograms...
-- **📋 Online Stats Dump:** Export statistics and connected players to `pastes.dev`.
-- **🖱️ Admin GUI:** Teleport to, kick, copy the UUID, or browse the mods and history of any player.
-- **🐞 Debug Mode:** `debug: true` logs everything (received brand, channels, actions) to help you report bugs.
-- **🔔 Update Checker:** Checks every 6 hours and notifies admins with a clickable download link.
+Il s’agit du port Fabric 26.3 de ClientDetectorExtra 1.1.1. [Projet d’origine de SantexFR](https://github.com/SanTexFR/ClientDetectorExtra)
 
 ---
 
-## 🛠️ Technical Specifications
+## 🚀 Fonctionnalités
 
-| Feature | Details |
-| :--- | :--- |
-| **Java Version** | Java 21 |
-| **Minecraft API** | Paper / Folia 1.17+ |
-| **Supported Forks** | Paper, Folia, Canvas, Purpur, Pufferfish |
-| **Shaded Dependencies** | `foliascheduler`, `fastboard`, `bStats`, `HikariCP` |
-| **Optional Dependencies** | `PlaceholderAPI`, `Floodgate` |
-| **Storage** | SQLite (default) or MySQL (HikariCP pool, batched writes) |
-| **Ban Plugins** | LiteBans, AdvancedBan, vanilla (Paper temp bans) or custom command |
+- **⚡ Écritures SQLite en arrière-plan** — Enregistre l’historique et les compteurs d’utilisation hors du thread principal.
+- **🎨 Couleurs HEX et MiniMessage** — Couleurs hexadécimales, dégradés, liens cliquables et texte au survol.
+- **🌍 Français et anglais** — Les messages sont personnalisables dans `lang/fr.yml` et `lang/en.yml`.
+- **📱 Geyser et Floodgate** — Reconnaît les joueurs Bedrock lorsque l’API correspondante est disponible.
+- **🧩 Détection par les canaux** — Liste les espaces de noms annoncés par chaque client. La liste dépend des canaux que le client enregistre.
+- **📜 Historique SQLite** — Enregistre les connexions lorsque l’historique est activé. Les admins peuvent le consulter pour un joueur hors ligne.
+- **🔄 Alertes de changement de client** — Détecte les changements pendant une session et entre deux connexions. Les alertes entre deux connexions utilisent l’historique SQLite.
+- **📢 Notifications et Discord** — Alertes configurables en jeu, dans la console et via un webhook Discord.
+- **⛔ Liste noire de clients** — Recherche des mots-clés dans la marque du client et exécute les actions `KICK`, `BAN`, `COMMAND` ou `NOTIFY`.
+- **🖱️ Menu d’administration** — Parcours les clients en ligne, téléporte-toi vers un joueur, expulse-le ou copie son UUID.
+- **📋 Statistiques et rapports** — Affiche la répartition des clients en ligne, sauvegarde un rapport texte et peut générer un lien Pastes.dev.
+- **📊 Utilisation du mod** — Consulte les compteurs locaux persistants et, avec FastStats, suis l’utilisation sur plusieurs serveurs.
+- **🔌 Text Placeholder API** — Affiche les informations du client dans les scoreboards, listes de joueurs et hologrammes compatibles sur Fabric.
+- **🔔 Vérificateur de mises à jour** — Consulte le dépôt GitHub configuré toutes les six heures et peut afficher aux admins un lien cliquable vers la version disponible.
 
 ---
 
-## 💻 API & Developer Events
+## 🛠️ Installation
 
-### 1. Custom event (`PlayerClientDetectEvent`)
-Fired as soon as a player's client brand is resolved:
+Place le JAR dans le dossier `mods/` du serveur et remplace l’ancien JAR de ClientDetectorExtra s’il est déjà installé. Les joueurs gardent leur client Java habituel. Pour une migration depuis Paper ou Folia, arrête les deux serveurs et copie `config.yml`, `lang/` et le fichier SQLite `history.db` depuis `plugins/ClientDetectorExtra/` vers `config/clientdetectorextra/`. Garde les mêmes UUID de joueurs pour relier leurs anciennes et nouvelles connexions.
+
+| Élément | Détails |
+| --- | --- |
+| Minecraft | Java Edition 26.3 |
+| Java | 25 ou ultérieur |
+| Serveur | Fabric Loader 0.20.1 ou ultérieur |
+| Dépendance requise | Fabric API 0.166.2+26.3 ou une version ultérieure pour Minecraft 26.3 |
+| Intégrations facultatives | Geyser / Floodgate, Text Placeholder API 3.2.0+26.3 |
+| Stockage | SQLite dans `config/clientdetectorextra/history.db` |
+| Dépendances intégrées | SQLite JDBC, Fabric Permissions API, Adventure MiniMessage, SnakeYAML et FastStats |
+
+---
+
+## 💻 API et événements
+
+Enregistre un callback Fabric pour recevoir le joueur, sa marque et son statut Bedrock quand le mod identifie la marque ou détecte un changement pendant la session.
 
 ```java
-import org.bukkit.event.EventHandler;
-import org.bukkit.event.Listener;
+import net.fabricmc.api.ModInitializer;
+import santexfr.ClientDetectorExtra;
+import santexfr.api.ClientDetectorAPI;
 import santexfr.events.PlayerClientDetectEvent;
 
-public class MyListener implements Listener {
+public final class ClientObserver implements ModInitializer {
 
-    @EventHandler
-    public void onClientDetect(PlayerClientDetectEvent event) {
-        String player = event.getPlayer().getName();
-        String brand = event.getClientBrand();
-        boolean bedrock = event.isBedrock();
-
-        System.out.println(player + " connected with " + brand + " (Bedrock: " + bedrock + ")");
+    @Override
+    public void onInitialize() {
+        PlayerClientDetectEvent.EVENT.register((player, brand, bedrock) -> {
+            ClientDetectorAPI api = ClientDetectorExtra.getApi();
+            String name = player.getGameProfile().name();
+            System.out.printf("%s utilise %s (Bedrock = %s)%n", name, brand, bedrock);
+            System.out.println(String.join(", ", api.getMods(player)));
+        });
     }
 }
 ```
 
-### 2. Client change & mods
-```java
-@EventHandler
-public void onClientChange(PlayerClientChangeEvent event) {
-    // event.getOldBrand(), event.getNewBrand()
-    // event.isInGame(): true if changed during the session, false if since the last login
-}
-
-@EventHandler
-public void onModsDetect(PlayerModsDetectEvent event) {
-    List<String> mods = event.getMods(); // fired a few seconds after join
-}
-```
-
-### 3. API methods
-```java
-import santexfr.api.ClientDetectorAPI;
-import santexfr.ClientDetectorExtra;
-import org.bukkit.entity.Player;
-import java.util.List;
-import java.util.Map;
-
-// Get the API instance
-ClientDetectorAPI api = ClientDetectorExtra.getApi();
-
-// Check if a player is on Bedrock
-boolean isBedrock = api.isBedrock(player);
-
-// Get the client brand name
-String brand = api.getClientBrand(player);
-
-// Players using a specific client
-List<Player> lunarPlayers = api.getPlayersByClientBrand("lunarclient:v1_20");
-
-// Global connection statistics
-Map<String, Integer> stats = api.getGlobalStats();
-
-// Clean a complex brand name (uses brand-aliases from the config)
-String cleanName = api.getBaseBrand("lunarclient:v1_20_4"); // Returns "Lunar Client"
-
-// Detected mods of a player
-List<String> mods = api.getMods(player);
-
-// Client history (async, SQLite or MySQL)
-if (api.isHistoryEnabled()) {
-    api.getHistory("Notch", 10).thenAccept(entries -> entries.forEach(e ->
-            System.out.println(e.brand() + " | Bedrock: " + e.bedrock() + " | " + e.time())));
-}
-```
+Depuis le thread serveur, `ClientDetectorExtra.getApi()` donne accès à `isBedrock(player)`, `getClientBrand(player)`, `getBaseBrand(brand)`, `getMods(player)`, `getPlayersByClientBrand(brand)`, `getActiveClientBrands()` et `getGlobalStats()`. L’API utilise le type Minecraft `ServerPlayer` pour les joueurs.
 
 ---
 
-## 📜 Commands & Permissions
+## 📜 Commandes et permissions
 
-| Command | Description | Permission |
-| :--- | :--- | :--- |
-| `/cdetect info <player>` | Shows the client and Bedrock status of a player | `clientdetector.admin` |
-| `/cdetect lookup <player>` | Full profile of a player, even offline | `clientdetector.admin` |
-| `/cdetect list <client>` | Lists online players using a client (`bedrock` supported) | `clientdetector.admin` |
-| `/cdetect mods <player>` | Shows the detected mods of a player | `clientdetector.admin` |
-| `/cdetect history <player>` | Shows the client history of a player | `clientdetector.admin` |
-| `/cdetect gui` | Opens the interactive clients menu | `clientdetector.admin` |
-| `/cdetect stats [duration]` | Client distribution, sorted. With a duration (`30m`, `24h`, `7d`, `2w`), uses the history | `clientdetector.admin` |
-| `/cdetect export <history\|stats> [duration]` | CSV export to `plugins/ClientDetectorExtra/exports/` | `clientdetector.admin` |
-| `/cdetect alerts` | Toggles your own alerts | `clientdetector.admin` |
-| `/cdetect dump` | Generates a `pastes.dev` report of the current stats | `clientdetector.admin` |
-| `/cdetect reload` | Reloads `config.yml` and the language files | `clientdetector.admin` |
+Utilise `/clientdetector` ou son alias `/cdetect`.
 
-### Special permissions
-- `clientdetector.admin`: Default permission for all admin commands (configurable with `permission` in `config.yml`).
-- `clientdetector.bypass.blacklist`: Lets a player bypass the blacklist.
+| Commande | Description |
+| --- | --- |
+| `/cdetect info <joueur>`, `/cdetect check <joueur>` | Affiche la marque et le statut Bedrock d’un joueur en ligne |
+| `/cdetect list <client>` | Liste les joueurs en ligne dont la marque correspond à la recherche. Accepte aussi `bedrock` |
+| `/cdetect mods <joueur>` | Affiche les espaces de noms annoncés par le client d’un joueur en ligne |
+| `/cdetect history <joueur>` | Affiche les connexions enregistrées, même si le joueur est hors ligne |
+| `/cdetect gui`, `/cdetect menu` | Ouvre le menu d’administration |
+| `/cdetect stats` | Affiche la répartition des clients en ligne |
+| `/cdetect usage` | Affiche les démarrages, les connexions cumulées et le pic de joueurs simultanés |
+| `/cdetect dump` | Sauvegarde un rapport dans `config/clientdetectorextra/dumps/` et l’envoie à Pastes.dev si l’option est activée |
+| `/cdetect reload` | Recharge la configuration et les fichiers de langue |
+
+La permission d’administration par défaut est `clientdetector.admin`. Elle se règle avec `permission` dans la configuration. Les opérateurs de niveau 2 ou supérieur ont accès par défaut. La permission `clientdetector.bypass.blacklist` exempte un joueur de la liste noire.
 
 ---
 
-## 🔌 Placeholders (PlaceholderAPI)
+## 🔌 Placeholders
+
+Installe Text Placeholder API pour Fabric pour utiliser ces placeholders dans les mods compatibles. [Text Placeholder API](https://github.com/Patbox/TextPlaceholderAPI)
 
 | Placeholder | Description |
-| :--- | :--- |
-| `%clientdetector_brand%` | Player's client |
-| `%clientdetector_bedrock%` | Yes / No if the player is on Bedrock |
-| `%clientdetector_mods%` | List of detected mods |
-| `%clientdetector_mods_count%` | Number of detected mods |
-| `%clientdetector_count_<client>%` | Online players using this client (e.g. `%clientdetector_count_fabric%`) |
-| `%clientdetector_clients_count%` | Number of different clients online |
+| --- | --- |
+| `%clientdetector:brand%` | Marque déclarée par le client du joueur |
+| `%clientdetector:bedrock%` | Indique si le joueur est sur Bedrock |
+| `%clientdetector:mods%` | Liste des espaces de noms annoncés par le client |
+| `%clientdetector:mods_count%` | Nombre d’espaces de noms annoncés après filtrage |
+| `%clientdetector:count fabric%` | Nombre de joueurs dont la marque contient l’argument, ici `fabric` |
+| `%clientdetector:clients_count%` | Nombre de marques de clients différentes en ligne |
 
 ---
 
-## 🛠️ Building
+## 🛠️ Compilation
 
-1. Clone the repository.
-2. Make sure **Maven** and **Java 21** are installed.
-3. Run:
-```bash
-mvn clean package
-```
+Avec un JDK 25, exécute `./gradlew build` sur macOS ou Linux, ou `gradlew.bat build` sous Windows. Le JAR installable se trouve dans `build/libs/clientdetectorextra-fabric-1.1.1+fabric.26.3.jar`.
 
 ---
 
-## 📂 Configuration (`config.yml`)
+## 📂 Configuration
 
-Messages are stored in `lang/en.yml` and `lang/fr.yml` (select one with `language`). They use the **MiniMessage** format: tags like `<gradient:#55ffff:#5555ff>`, HEX codes `<#FFFFFF>`, clickable links, etc.
+Modifie `config/clientdetectorextra/config.yml`. Choisis `fr` ou `en` avec `language`. Les fichiers MiniMessage se trouvent dans `config/clientdetectorextra/lang/`. Les réglages d’une ancienne section `messages:` ont priorité sur le fichier de langue.
 
 ```yaml
 check-for-update: true
 notify-console: true
 notify-admin: true
 permission: "clientdetector.admin"
-# Detailed console logs (received brand, channels, actions...). Enable it to report a bug.
-debug: false
+language: fr
 
-# Message language: fr or en (files in plugins/ClientDetectorExtra/lang/)
-# An old "messages:" section here is still supported and overrides the language file.
-language: en
-
-# Client history + alert when a player changes client between two logins
 history:
   enabled: true
-  # sqlite (local file) or mysql (shared between several servers)
-  storage: sqlite
-  mysql:
-    host: "localhost"
-    port: 3306
-    database: "minecraft"
-    username: "root"
-    password: ""
-    ssl: false
-    pool-size: 5 # Simultaneous MySQL connections (HikariCP)
   alert-on-change: true
   max-entries-shown: 10
-  # Deletes history older than X days on startup (0 = never)
-  retention-days: 90
 
-# Display names for clients (stats, GUI, API getBaseBrand).
-# If the player's brand contains the keyword (left), the name (right) is used. The first match wins.
-brand-aliases:
-  lunar: "Lunar Client"
-  fabric: "Fabric"
-  forge: "Forge"
-  geyser: "Bedrock Edition"
-  bedrock: "Bedrock Edition"
-  vanilla: "Vanilla"
-  optifine: "OptiFine"
-  labymod: "LabyMod"
-  feather: "Feather Client"
-  badlion: "Badlion Client"
-  meteor: "Meteor Client"
-
-# Mod detection through the channels registered by the client
 mods:
   enabled: true
-  # Namespaces ignored in /clientdetector mods
-  ignored:
-    - "minecraft"
-    - "bungeecord"
-    - "velocity"
+  ignored: ["minecraft", "bungeecord", "velocity"]
 
 webhooks:
-  enabled: false # Set your URL then switch to true
-  url: "https://discord.com/api/webhooks/..."
+  enabled: false
+  url: ""
   alert-bedrock: true
-  all-clients: true # If true, alerts for all connected clients
-  alert-brands:
-    - "forge"
-    - "fabric"
-  alert-client-change: true # Discord alert when a player changes client
-  alert-blacklist: true # Discord alert when the blacklist is triggered (NOTIFY action)
-  embed:
-    enabled: true # Embeds (colors, avatar, fields) instead of plain text
-    avatar-url: "https://mc-heads.net/avatar/%player%/64" # Leave empty to hide the avatar
-    colors:
-      join: "#55FFFF"
-      change: "#FFAA00"
-      blacklist: "#FF5555"
+  all-clients: true
+  alert-brands: ["forge", "fabric"]
+  alert-client-change: true
 
 blacklist:
   enabled: true
-  # blacklist: clients in "restricted-brands" are punished
-  # whitelist: only clients in "allowed-brands" are allowed
-  mode: blacklist
-  # true: only alerts the staff, without applying any punishment (to test your config)
-  observe-only: false
-  # Seconds shown on the player's screen before a KICK or a BAN (0 = instant)
-  kick-delay-seconds: 5
-  # Command used by the BAN action
-  ban:
-    # auto (LiteBans > AdvancedBan > vanilla), litebans, advancedban, vanilla or custom
-    plugin: auto
-    # Default duration (e.g. 7d, 12h). Empty = permanent. Vanilla /ban doesn't support durations.
-    # An action can have its own duration: "BAN:7d:reason"
-    duration: ""
-    # Only used with plugin: custom
-    custom-command: "ban %player% %reason%"
-    custom-temp-command: "tempban %player% %duration% %reason%"
-  # Automatic punishment if a player gets kicked X times in Y minutes (rejoining in a loop)
-  repeat-offender:
-    enabled: true
-    kicks: 3
-    within-minutes: 10
-    actions:
-      - "NOTIFY"
-      - "BAN:1d:Repeatedly rejoining with an unauthorized client"
-  allowed-brands:
-    - "vanilla"
-    - "fabric"
-    - "forge"
-    - "lunarclient"
-  # Trigger keywords (case insensitive)
-  restricted-brands:
-    - "meteor"
-    - "wurst"
-    - "cheat"
-  # Forbidden mods (detected through the client channels), whatever the mode
-  restricted-mods:
-    - "wurst"
-    - "meteor"
-  # Actions triggered when a client or a mod is punished (when graduated punishments are disabled).
-  # Available types: KICK, BAN, COMMAND, MESSAGE (message to the player), NOTIFY
-  # Variables: %player%, %brand%
+  restricted-brands: ["meteor", "wurst", "cheat"]
   actions:
-    - "NOTIFY" # Alerts in-game admins
-    - "KICK:<red>Modified clients are not allowed on this server!"
-    # - "COMMAND:kick %player% Forbidden client"
-    # - "BAN:Cheating (Forbidden Client)"
-  # Graduated punishments: strikes are counted (history required) and each step has its own actions.
-  # After the last step, the last one keeps applying. Extra variable: %strike%
-  graduated:
-    enabled: false
-    window-days: 30 # Older strikes no longer count
-    steps:
-      1:
-        - "NOTIFY"
-        - "MESSAGE:<red>Warning: your client (%brand%) is not allowed. Next time: kick."
-      2:
-        - "NOTIFY"
-        - "KICK:<red>Unauthorized client (strike #%strike%)"
-      3:
-        - "NOTIFY"
-        - "BAN:Unauthorized client (strike #%strike%)"
+    - "NOTIFY"
+    - "KICK:<red>Les clients modifiés ne sont pas autorisés sur ce serveur !"
+
+dump:
+  upload-to-pastes: true
+
+updates:
+  repository: "SanTexFR/ClientDetectorExtra"
+
+faststats:
+  enabled: false
+  project-token: ""
 ```
 
 ---
 
-## 📊 Statistics
+## 📊 Statistiques d’utilisation
 
-[![bStats](https://bstats.org/signatures/bukkit/ClientDetectorExtra.svg)](https://bstats.org/plugin/bukkit/ClientDetectorExtra/30634)
+`/cdetect usage` affiche les totaux depuis l’installation de la version 1.1.1. Les compteurs persistent après redémarrage et fonctionnent avec `history.enabled: false`.
+
+**FastStats** permet de suivre le nombre de serveurs, de joueurs en ligne et les versions utilisées dans un tableau de bord. L’envoi des statistiques est facultatif et désactivé par défaut. Une fois l’accès obtenu, crée un projet FastStats, règle `faststats.enabled: true`, ajoute le jeton dans `faststats.project-token` et redémarre le serveur. Tu peux aussi fournir le jeton via `CLIENTDETECTOREXTRA_FASTSTATS_TOKEN`, qui prend la priorité. Si FastStats crée `config/faststats/config.properties` à ce démarrage, l’envoi commence au redémarrage suivant. Règle `enabled=false` dans ce fichier pour désactiver FastStats globalement. [Accès à FastStats](https://faststats.dev/mods) · [Données collectées](https://faststats.dev/info)
