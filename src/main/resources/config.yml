@@ -21,6 +21,23 @@ history:
     ssl: false
   alert-on-change: true
   max-entries-shown: 10
+  # Supprime au démarrage l'historique plus vieux que X jours (0 = jamais)
+  retention-days: 90
+
+# Noms affichés pour les clients (stats, GUI, API getBaseBrand).
+# Si le brand du joueur contient le mot-clé (à gauche), le nom à droite est utilisé. Le premier qui correspond gagne.
+brand-aliases:
+  lunar: "Lunar Client"
+  fabric: "Fabric"
+  forge: "Forge"
+  geyser: "Bedrock Edition"
+  bedrock: "Bedrock Edition"
+  vanilla: "Vanilla"
+  optifine: "OptiFine"
+  labymod: "LabyMod"
+  feather: "Feather Client"
+  badlion: "Badlion Client"
+  meteor: "Meteor Client"
 
 # Détection des mods via les canaux enregistrés par le client
 mods:
@@ -54,6 +71,10 @@ blacklist:
   # blacklist : les clients de "restricted-brands" sont sanctionnés
   # whitelist : seuls les clients de "allowed-brands" sont autorisés
   mode: blacklist
+  # true : prévient seulement le staff, sans appliquer aucune sanction (pour tester ta config)
+  observe-only: false
+  # Secondes affichées à l'écran du joueur avant un KICK ou un BAN (0 = immédiat)
+  kick-delay-seconds: 5
   allowed-brands:
     - "vanilla"
     - "fabric"
@@ -68,10 +89,26 @@ blacklist:
   restricted-mods:
     - "wurst"
     - "meteor"
-  # Actions déclenchées si un client ou un mod est sanctionné.
-  # Types disponibles : KICK, BAN, COMMAND, NOTIFY
+  # Actions déclenchées si un client ou un mod est sanctionné (si les sanctions graduées sont désactivées).
+  # Types disponibles : KICK, BAN, COMMAND, MESSAGE (message au joueur), NOTIFY
+  # Variables : %player%, %brand%
   actions:
     - "NOTIFY" # Alerte les administrateurs en jeu
     - "KICK:<red>Les clients modifiés ne sont pas autorisés sur ce serveur !"
     # - "COMMAND:kick %player% Client interdit"
     # - "BAN:Triche (Client Interdit)"
+  # Sanctions graduées : les infractions sont comptées (historique requis) et chaque étape a ses actions.
+  # Au-delà de la dernière étape, c'est la dernière qui s'applique. Variable en plus : %strike%
+  graduated:
+    enabled: false
+    window-days: 30 # Les infractions plus anciennes ne comptent plus
+    steps:
+      1:
+        - "NOTIFY"
+        - "MESSAGE:<red>Attention : ton client (%brand%) n'est pas autorisé. Prochaine fois : kick."
+      2:
+        - "NOTIFY"
+        - "KICK:<red>Client non autorisé (infraction n°%strike%)"
+      3:
+        - "NOTIFY"
+        - "BAN:Client non autorisé (infraction n°%strike%)"

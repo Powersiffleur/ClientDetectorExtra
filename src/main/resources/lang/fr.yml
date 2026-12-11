@@ -57,6 +57,18 @@ messages:
   history-line: "<#888888>%date% <#aaaaaa>- <#55ffff>%brand% <#888888>(Bedrock: %is_bedrock%)"
   history-empty: "<#ff5555>Aucun historique pour ce joueur."
   history-disabled: "<#ff5555>L'historique est désactivé."
+  lookup-online: "<#55ff55>En ligne"
+  lookup-offline: "<#ff5555>Hors ligne"
+  lookup:
+    - "<#55ffff>--- Fiche de %player% <#888888>(%status%<#888888>) <#55ffff>---"
+    - "<#aaaaaa>Dernier client : <#55ffff>%last_brand% <#888888>(Bedrock: %is_bedrock%)"
+    - "<#aaaaaa>Connexions : <#ffffff>%joins%"
+    - "<#aaaaaa>Première connexion : <#ffffff>%first_seen%"
+    - "<#aaaaaa>Dernière connexion : <#ffffff>%last_seen%"
+    - "<#aaaaaa>Clients utilisés : <#ffffff>%brands%"
+    - "<#aaaaaa>Infractions : <#ff5555>%violations%"
+  export-done: "<#55ff55>Export terminé (<#ffffff>%rows%<#55ff55> lignes) : <#55ffff>%file%"
+  export-error: "<#ff5555>Erreur lors de l'export : %error%"
 
   #Mods
   mods-result: "<#aaaaaa>Mods/canaux de <#55ffff>%player% <#888888>(<#55ff55>%count%<#888888>)<#aaaaaa>: <#ffffff>%mods%"
@@ -69,6 +81,10 @@ messages:
   blacklist-default-kick: "<red>Client non autorisé !"
   alert-whitelist: "<#ff5555>[Alerte Whitelist] <#ffffff>%player% utilise un client non autorisé : <#ffff55>%brand%"
   alert-blacklist-mod: "<#ff5555>[Alerte Blacklist] <#ffffff>%player% utilise un mod interdit : <#ffff55>%brand%"
+  alert-observe: "<#aaaaaa>[Observation] "
+  alert-strike: " <#888888>(infraction n°%strike%)"
+  grace-title: "<#ff5555>Client non autorisé"
+  grace-subtitle: "<#ffffff>Déconnexion dans <#ff5555>%seconds%<#ffffff> secondes"
 
   #Dump
   dump-generating: "<#ffff55>Génération du rapport de dump en cours..."
@@ -87,6 +103,7 @@ messages:
   webhook-field-bedrock: "Bedrock"
   webhook-field-old: "Ancien client"
   webhook-field-new: "Nouveau client"
+  webhook-field-strike: "Infraction n°"
 
   #Aide
   help:
@@ -95,10 +112,12 @@ messages:
     - "<#ffffff>/%label% list <client> <#aaaaaa>- Liste les joueurs d'un client"
     - "<#ffffff>/%label% mods <joueur> <#aaaaaa>- Mods détectés d'un joueur"
     - "<#ffffff>/%label% history <joueur> <#aaaaaa>- Historique des clients"
+    - "<#ffffff>/%label% lookup <joueur> <#aaaaaa>- Fiche complète (même hors ligne)"
     - "<#ffffff>/%label% gui <#aaaaaa>- Ouvre le menu des clients"
     - "<#ffffff>/%label% stats [durée] <#aaaaaa>- Pourcentages (ex : stats 7d)"
     - "<#ffffff>/%label% alerts <#aaaaaa>- Active/désactive tes alertes"
     - "<#ffffff>/%label% dump <#aaaaaa>- Génère un lien Hastebin des statistiques"
+    - "<#ffffff>/%label% export <history|stats> [durée] <#aaaaaa>- Export CSV"
     - "<#ffffff>/%label% reload <#aaaaaa>- Recharge la config"
 
   #Updater

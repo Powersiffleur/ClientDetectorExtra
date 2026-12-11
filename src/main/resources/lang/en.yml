@@ -57,6 +57,18 @@ messages:
   history-line: "<#888888>%date% <#aaaaaa>- <#55ffff>%brand% <#888888>(Bedrock: %is_bedrock%)"
   history-empty: "<#ff5555>No history for this player."
   history-disabled: "<#ff5555>History is disabled."
+  lookup-online: "<#55ff55>Online"
+  lookup-offline: "<#ff5555>Offline"
+  lookup:
+    - "<#55ffff>--- Profile of %player% <#888888>(%status%<#888888>) <#55ffff>---"
+    - "<#aaaaaa>Last client: <#55ffff>%last_brand% <#888888>(Bedrock: %is_bedrock%)"
+    - "<#aaaaaa>Joins: <#ffffff>%joins%"
+    - "<#aaaaaa>First join: <#ffffff>%first_seen%"
+    - "<#aaaaaa>Last join: <#ffffff>%last_seen%"
+    - "<#aaaaaa>Clients used: <#ffffff>%brands%"
+    - "<#aaaaaa>Strikes: <#ff5555>%violations%"
+  export-done: "<#55ff55>Export done (<#ffffff>%rows%<#55ff55> rows): <#55ffff>%file%"
+  export-error: "<#ff5555>Export error: %error%"
 
   #Mods
   mods-result: "<#aaaaaa>Mods/channels of <#55ffff>%player% <#888888>(<#55ff55>%count%<#888888>)<#aaaaaa>: <#ffffff>%mods%"
@@ -69,6 +81,10 @@ messages:
   blacklist-default-kick: "<red>Unauthorized client!"
   alert-whitelist: "<#ff5555>[Whitelist Alert] <#ffffff>%player% is using a non-allowed client: <#ffff55>%brand%"
   alert-blacklist-mod: "<#ff5555>[Blacklist Alert] <#ffffff>%player% is using a forbidden mod: <#ffff55>%brand%"
+  alert-observe: "<#aaaaaa>[Observe] "
+  alert-strike: " <#888888>(strike #%strike%)"
+  grace-title: "<#ff5555>Unauthorized client"
+  grace-subtitle: "<#ffffff>Disconnecting in <#ff5555>%seconds%<#ffffff> seconds"
 
   #Dump
   dump-generating: "<#ffff55>Generating dump report..."
@@ -87,6 +103,7 @@ messages:
   webhook-field-bedrock: "Bedrock"
   webhook-field-old: "Old client"
   webhook-field-new: "New client"
+  webhook-field-strike: "Strike #"
 
   #Help
   help:
@@ -95,10 +112,12 @@ messages:
     - "<#ffffff>/%label% list <client> <#aaaaaa>- List players using a client"
     - "<#ffffff>/%label% mods <player> <#aaaaaa>- Detected mods of a player"
     - "<#ffffff>/%label% history <player> <#aaaaaa>- Client history"
+    - "<#ffffff>/%label% lookup <player> <#aaaaaa>- Full profile (even offline)"
     - "<#ffffff>/%label% gui <#aaaaaa>- Open the clients menu"
     - "<#ffffff>/%label% stats [duration] <#aaaaaa>- Percentages (e.g. stats 7d)"
     - "<#ffffff>/%label% alerts <#aaaaaa>- Toggle your alerts"
     - "<#ffffff>/%label% dump <#aaaaaa>- Generate a Hastebin stats link"
+    - "<#ffffff>/%label% export <history|stats> [duration] <#aaaaaa>- CSV export"
     - "<#ffffff>/%label% reload <#aaaaaa>- Reload the config"
 
   #Updater
