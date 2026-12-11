@@ -8,13 +8,11 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.jetbrains.annotations.NotNull;
 import santexfr.api.ClientDetectorAPI;
+import santexfr.events.PlayerClientChangeEvent;
 import santexfr.events.PlayerClientDetectEvent;
 import santexfr.utils.DiscordWebhook;
 
-import java.util.List;
-import java.util.Set;
-import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
 @SuppressWarnings({"unused","UnusedReturnValue"})
@@ -59,12 +57,10 @@ public class DetectorManager implements Listener{
 
             updateBrand(p, brand);
 
-            ClientDetectorExtra.getServerImplementation().global().execute(() -> {
-                PlayerClientDetectEvent detectEvent = new PlayerClientDetectEvent(p, brand, bedrock);
-                Bukkit.getPluginManager().callEvent(detectEvent);
-            });
+            ClientDetectorExtra.getServerImplementation().global().execute(() ->
+                    Bukkit.getPluginManager().callEvent(new PlayerClientDetectEvent(p, brand, bedrock)));
 
-            checkBlacklistAndExecuteActions(instance, p, brand);
+            checkBrand(instance, p, brand);
 
             ClientDetectorExtra.getServerImplementation().async().runNow(() -> {
                 final String message = instance.getRawMessage("player-info")
@@ -73,102 +69,136 @@ public class DetectorManager implements Listener{
                         .replace("%is_bedrock%", instance.yesNo(bedrock));
                 instance.broadcastAdmins(instance.getPrefix() + message);
 
-                handleWebhook(instance, pName, brand, bedrock);
+                handleJoinWebhook(instance, pName, brand, bedrock);
 
                 final santexfr.internal.HistoryManager history = instance.getHistoryManager();
                 if (history != null) {
                     final String previous = history.record(p.getUniqueId(), pName, brand, bedrock);
-                    if (previous != null && !previous.equals(brand)
-                            && instance.getConfig().getBoolean("history.alert-on-change", true)) {
-                        notifyClientChange(instance, pName, previous, brand, "alert-login-change");
+                    if (previous != null && !previous.equals(brand)) {
+                        onClientChange(instance, p, previous, brand, false);
                     }
                 }
             });
         }, 3L);
     }
 
-    /** Alerte admins/console + webhook Discord lors d'un changement de client. */
-    public static void notifyClientChange(ClientDetectorExtra instance, String name, String oldBrand, String newBrand, String msgKey) {
-        instance.broadcastAdmins(instance.getPrefix() + instance.getRawMessage(msgKey)
+    /**
+     * Appelé à chaque changement de client : lance l'événement, et si activé, alerte le staff et Discord.
+     * @param inGame true si le changement a lieu en pleine partie, false s'il date de la dernière connexion
+     */
+    public static void onClientChange(ClientDetectorExtra instance, Player p, String oldBrand, String newBrand, boolean inGame) {
+        ClientDetectorExtra.getServerImplementation().global().execute(() ->
+                Bukkit.getPluginManager().callEvent(new PlayerClientChangeEvent(p, oldBrand, newBrand, inGame)));
+
+        if (!inGame && !instance.getConfig().getBoolean("history.alert-on-change", true)) return;
+
+        final String name = p.getName();
+        instance.broadcastAdmins(instance.getPrefix() + instance.getRawMessage(inGame ? "alert-ingame-change" : "alert-login-change")
                 .replace("%player%", name).replace("%old%", oldBrand).replace("%new%", newBrand));
-        if (instance.isWebhookEnabled() && instance.isWebhookAlertChange()) {
-            final String msg = instance.getRawMessage("webhook-change")
-                    .replace("%player%", name).replace("%old%", oldBrand).replace("%new%", newBrand);
-            CompletableFuture.runAsync(() -> DiscordWebhook.send(instance.getWebhookUrl(), msg));
+
+        if (!instance.isWebhookEnabled() || !instance.isWebhookAlertChange()) return;
+        if (instance.isWebhookEmbed()) {
+            final Map<String, String> fields = new LinkedHashMap<>();
+            fields.put(instance.getRawMessage("webhook-field-player"), name);
+            fields.put(instance.getRawMessage("webhook-field-old"), oldBrand);
+            fields.put(instance.getRawMessage("webhook-field-new"), newBrand);
+            DiscordWebhook.sendEmbed(instance.getWebhookUrl(), instance.getRawMessage("webhook-embed-change-title").replace("%player%", name),
+                    instance.getEmbedColor("change", 0xFFAA00), name, fields);
+        } else {
+            DiscordWebhook.send(instance.getWebhookUrl(), instance.getRawMessage("webhook-change")
+                    .replace("%player%", name).replace("%old%", oldBrand).replace("%new%", newBrand));
         }
     }
 
-    private void checkBlacklistAndExecuteActions(ClientDetectorExtra instance, Player p, String brand) {
-        if (!instance.getConfig().getBoolean("blacklist.enabled", false)) return;
+    private static boolean matchesAny(@NotNull String value, @NotNull List<String> keywords) {
+        final String lower = value.toLowerCase();
+        for (String keyword : keywords) {
+            if (!keyword.isEmpty() && lower.contains(keyword.toLowerCase())) return true;
+        }
+        return false;
+    }
 
+    /** Blacklist/whitelist des clients. */
+    private void checkBrand(ClientDetectorExtra instance, Player p, String brand) {
+        if (!instance.getConfig().getBoolean("blacklist.enabled", false)) return;
         if (p.hasPermission("clientdetector.bypass.blacklist")) return;
 
-        List<String> blacklistedKeywords = instance.getConfig().getStringList("blacklist.restricted-brands");
-        boolean isRestricted = false;
+        final boolean whitelist = instance.getConfig().getString("blacklist.mode", "blacklist").equalsIgnoreCase("whitelist");
+        final boolean restricted = whitelist
+                ? !matchesAny(brand, instance.getConfig().getStringList("blacklist.allowed-brands"))
+                : matchesAny(brand, instance.getConfig().getStringList("blacklist.restricted-brands"));
 
-        for (String keyword : blacklistedKeywords) {
-            if (brand.toLowerCase().contains(keyword.toLowerCase())) {
-                isRestricted = true;
-                break;
-            }
+        if (restricted) executeActions(instance, p, brand, whitelist ? "alert-whitelist" : "alert-blacklist");
+    }
+
+    /** Blacklist des mods, appelée par ModChannelListener une fois les mods détectés. */
+    public static void checkMods(ClientDetectorExtra instance, Player p, List<String> mods) {
+        if (!instance.getConfig().getBoolean("blacklist.enabled", false)) return;
+        if (p.hasPermission("clientdetector.bypass.blacklist")) return;
+
+        final List<String> forbidden = instance.getConfig().getStringList("blacklist.restricted-mods");
+        final List<String> found = new ArrayList<>();
+        for (String mod : mods) {
+            if (matchesAny(mod, forbidden)) found.add(mod);
         }
+        if (!found.isEmpty()) executeActions(instance, p, String.join(", ", found), "alert-blacklist-mod");
+    }
 
-        if (isRestricted) {
-            List<String> actions = instance.getConfig().getStringList("blacklist.actions");
-            for (String action : actions) {
-                String[] parts = action.split(":", 2);
-                String type = parts[0].toUpperCase();
-                String value = parts.length > 1 ? parts[1].replace("%player%", p.getName()) : "";
+    private static void executeActions(ClientDetectorExtra instance, Player p, String detail, String alertKey) {
+        for (String action : instance.getConfig().getStringList("blacklist.actions")) {
+            String[] parts = action.split(":", 2);
+            String type = parts[0].trim().toUpperCase();
+            String value = parts.length > 1 ? parts[1].replace("%player%", p.getName()).replace("%brand%", detail) : "";
 
-                ClientDetectorExtra.getServerImplementation().global().run(() -> {
-                    switch (type) {
-                        case "KICK":
-                            p.kick(value.isEmpty()
-                                    ? net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection().deserialize(instance.getRawMessage("blacklist-default-kick"))
-                                    : net.kyori.adventure.text.minimessage.MiniMessage.miniMessage().deserialize(value));
-                            break;
-                        case "BAN":
-                            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "ban " + p.getName() + " " + value);
-                            break;
-                        case "COMMAND":
-                            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), value);
-                            break;
-                        case "NOTIFY":
-                            instance.broadcastAdmins(instance.getPrefix() + instance.getRawMessage("alert-blacklist")
-                                    .replace("%player%", p.getName()).replace("%brand%", brand));
-                            break;
+            switch (type) {
+                case "KICK" -> ClientDetectorExtra.getServerImplementation().entity(p).run(() -> p.kick(value.isEmpty()
+                        ? net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection().deserialize(instance.getRawMessage("blacklist-default-kick"))
+                        : net.kyori.adventure.text.minimessage.MiniMessage.miniMessage().deserialize(value)));
+                case "BAN" -> ClientDetectorExtra.getServerImplementation().global().run(() ->
+                        Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "ban " + p.getName() + " " + value));
+                case "COMMAND" -> ClientDetectorExtra.getServerImplementation().global().run(() ->
+                        Bukkit.dispatchCommand(Bukkit.getConsoleSender(), value));
+                case "NOTIFY" -> {
+                    instance.broadcastAdmins(instance.getPrefix() + instance.getRawMessage(alertKey)
+                            .replace("%player%", p.getName()).replace("%brand%", detail));
+                    if (instance.isWebhookEnabled() && instance.getConfig().getBoolean("webhooks.alert-blacklist", true)) {
+                        if (instance.isWebhookEmbed()) {
+                            final Map<String, String> fields = new LinkedHashMap<>();
+                            fields.put(instance.getRawMessage("webhook-field-player"), p.getName());
+                            fields.put(instance.getRawMessage("webhook-field-client"), detail);
+                            DiscordWebhook.sendEmbed(instance.getWebhookUrl(), instance.getRawMessage("webhook-embed-blacklist-title").replace("%player%", p.getName()),
+                                    instance.getEmbedColor("blacklist", 0xFF5555), p.getName(), fields);
+                        } else {
+                            DiscordWebhook.send(instance.getWebhookUrl(), instance.getRawMessage("webhook-blacklist")
+                                    .replace("%player%", p.getName()).replace("%brand%", detail));
+                        }
                     }
-                });
+                }
+                default -> instance.getLogger().warning("Action inconnue dans blacklist.actions : " + action);
             }
         }
     }
 
-    private void handleWebhook(ClientDetectorExtra instance, String name, String brand, boolean bedrock) {
+    private void handleJoinWebhook(ClientDetectorExtra instance, String name, String brand, boolean bedrock) {
         if (!instance.isWebhookEnabled()) return;
 
-        boolean shouldSend = false;
-        if (instance.isWebhookAlertBedrock() && bedrock) {
-            shouldSend = true;
-        } else if (instance.isWebhookAllClients()) {
-            shouldSend = true;
-        } else {
-            List<String> brandsToAlert = instance.getWebhookAlertBrands();
-            for (String alertBrand : brandsToAlert) {
-                if (brand.toLowerCase().contains(alertBrand.toLowerCase())) {
-                    shouldSend = true;
-                    break;
-                }
-            }
-        }
+        final boolean shouldSend = (instance.isWebhookAlertBedrock() && bedrock)
+                || instance.isWebhookAllClients()
+                || matchesAny(brand, instance.getWebhookAlertBrands());
+        if (!shouldSend) return;
 
-        if (shouldSend) {
-            String webhookFormat = instance.getRawMessage("webhook-message");
-            String finalWebhookMessage = webhookFormat
+        if (instance.isWebhookEmbed()) {
+            final Map<String, String> fields = new LinkedHashMap<>();
+            fields.put(instance.getRawMessage("webhook-field-player"), name);
+            fields.put(instance.getRawMessage("webhook-field-client"), brand);
+            fields.put(instance.getRawMessage("webhook-field-bedrock"), instance.yesNo(bedrock).replaceAll("§.", ""));
+            DiscordWebhook.sendEmbed(instance.getWebhookUrl(), instance.getRawMessage("webhook-embed-join-title").replace("%player%", name),
+                    instance.getEmbedColor("join", 0x55FFFF), name, fields);
+        } else {
+            DiscordWebhook.send(instance.getWebhookUrl(), instance.getRawMessage("webhook-message")
                     .replace("%player%", name)
                     .replace("%brand%", brand)
-                    .replace("%is_bedrock%", instance.yesNo(bedrock));
-
-            DiscordWebhook.send(instance.getWebhookUrl(), finalWebhookMessage);
+                    .replace("%is_bedrock%", instance.yesNo(bedrock).replaceAll("§.", "")));
         }
     }
 

@@ -21,7 +21,7 @@ public class BrandMessageListener implements PluginMessageListener {
         if (cachedBrand != null && !cachedBrand.equals(newBrand)) {
             DetectorManager.updateBrand(player, newBrand);
 
-            DetectorManager.notifyClientChange(ClientDetectorExtra.getInstance(), player.getName(), cachedBrand, newBrand, "alert-ingame-change");
+            DetectorManager.onClientChange(ClientDetectorExtra.getInstance(), player, cachedBrand, newBrand, true);
         }
     }
 }

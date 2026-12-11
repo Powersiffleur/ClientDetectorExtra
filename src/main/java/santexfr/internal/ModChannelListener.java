@@ -14,6 +14,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /** Détecte les mods d'un joueur via les canaux de plugin messaging qu'il enregistre (paquet REGISTER). */
 public class ModChannelListener implements Listener{
     private static final Map<UUID,Set<String>> mods=new ConcurrentHashMap<>();
+    private static final Set<UUID> scheduled=ConcurrentHashMap.newKeySet();
 
     @EventHandler
     public void onRegister(PlayerRegisterChannelEvent e){
@@ -21,12 +22,24 @@ public class ModChannelListener implements Listener{
         final String channel=e.getChannel();
         final int idx=channel.indexOf(':');
         final String namespace=(idx>0?channel.substring(0,idx):channel).toLowerCase();
-        mods.computeIfAbsent(e.getPlayer().getUniqueId(),k->ConcurrentHashMap.newKeySet()).add(namespace);
+        final Player p=e.getPlayer();
+        mods.computeIfAbsent(p.getUniqueId(),k->ConcurrentHashMap.newKeySet()).add(namespace);
+
+        //Premier canal de la session : on laisse le client finir d'enregistrer ses canaux, puis on analyse
+        if(scheduled.add(p.getUniqueId())){
+            ClientDetectorExtra.getServerImplementation().entity(p).runDelayed(()->{
+                if(!p.isOnline())return;
+                final List<String> list=getMods(p);
+                org.bukkit.Bukkit.getPluginManager().callEvent(new santexfr.events.PlayerModsDetectEvent(p,list));
+                santexfr.DetectorManager.checkMods(ClientDetectorExtra.getInstance(),p,list);
+            },60L);
+        }
     }
 
     @EventHandler
     public void onQuit(PlayerQuitEvent e){
         mods.remove(e.getPlayer().getUniqueId());
+        scheduled.remove(e.getPlayer().getUniqueId());
     }
 
     /** Espaces de noms détectés, hors ceux ignorés dans la config, triés. */

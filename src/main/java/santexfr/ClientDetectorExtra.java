@@ -36,6 +36,8 @@ public final class ClientDetectorExtra extends JavaPlugin{
     private boolean webhookAlertBedrock;
     private List<String>webhookAlertBrands;
     private boolean webhookAlertChange;
+    private boolean webhookEmbed;
+    private org.bukkit.NamespacedKey alertsKey;
 
     private santexfr.internal.HistoryManager historyManager;
 
@@ -47,6 +49,7 @@ public final class ClientDetectorExtra extends JavaPlugin{
     @Override
     public void onEnable(){
         instance=this;
+        alertsKey=new org.bukkit.NamespacedKey(this,"alerts_off");
         api=new ClientDetectorProvider();
 
         serverImplementation=new FoliaCompatibility(this).getServerImplementation();
@@ -166,6 +169,7 @@ public final class ClientDetectorExtra extends JavaPlugin{
         this.webhookAlertBrands=webhookSection.getStringList("alert-brands");
 
         this.webhookAlertChange=webhookSection.getBoolean("alert-client-change",true);
+        this.webhookEmbed=webhookSection.getBoolean("embed.enabled",true);
         final String legacyWebhookMsg=webhookSection.getString("message");
         if(legacyWebhookMsg!=null)msgCache.put("webhook-message",legacyWebhookMsg);
     }
@@ -205,6 +209,30 @@ public final class ClientDetectorExtra extends JavaPlugin{
         return webhookAlertChange;
     }
 
+    public boolean isWebhookEmbed(){
+        return webhookEmbed;
+    }
+
+    /** Couleur d'embed configurée (webhooks.embed.colors.<type>). */
+    public int getEmbedColor(@NotNull String type,int def){
+        return santexfr.utils.DiscordWebhook.color(getConfig().getString("webhooks.embed.colors."+type),def);
+    }
+
+    /** true si l'admin reçoit les alertes (désactivables avec /cdetect alerts, sauvegardé sur le joueur). */
+    public boolean hasAlerts(@NotNull org.bukkit.entity.Player p){
+        return !p.getPersistentDataContainer().has(alertsKey,org.bukkit.persistence.PersistentDataType.BYTE);
+    }
+
+    /** Active/désactive les alertes d'un admin et renvoie le nouvel état. */
+    public boolean toggleAlerts(@NotNull org.bukkit.entity.Player p){
+        if(hasAlerts(p)){
+            p.getPersistentDataContainer().set(alertsKey,org.bukkit.persistence.PersistentDataType.BYTE,(byte)1);
+            return false;
+        }
+        p.getPersistentDataContainer().remove(alertsKey);
+        return true;
+    }
+
     public@NotNull String yesNo(boolean b){
         return getRawMessage(b?"bool-yes":"bool-no");
     }
@@ -213,7 +241,7 @@ public final class ClientDetectorExtra extends JavaPlugin{
     public void broadcastAdmins(@NotNull String message){
         getServerImplementation().global().run(()->{
             if(notifyAdmin)for(final org.bukkit.entity.Player p:getServer().getOnlinePlayers())
-                if(p.hasPermission(adminPermission))p.sendMessage(message);
+                if(p.hasPermission(adminPermission)&&hasAlerts(p))p.sendMessage(message);
             if(notifyConsole)getServer().getConsoleSender().sendMessage(message);
         });
     }
