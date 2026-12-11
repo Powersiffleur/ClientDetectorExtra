@@ -21,16 +21,7 @@ public class BrandMessageListener implements PluginMessageListener {
         if (cachedBrand != null && !cachedBrand.equals(newBrand)) {
             DetectorManager.updateBrand(player, newBrand);
 
-            String msg = ClientDetectorExtra.getInstance().getPrefix() + "§c[Alerte] §f" + player.getName() + " §fa changé de client en jeu ! §8(§7" + cachedBrand + " §8-> §b" + newBrand + "§8)";
-
-            for (Player admin : Bukkit.getOnlinePlayers()) {
-                if (admin.hasPermission(ClientDetectorExtra.getInstance().getAdminPermission())) {
-                    admin.sendMessage(msg);
-                }
-            }
-            if (ClientDetectorExtra.getInstance().isNotifyConsole()) {
-                Bukkit.getConsoleSender().sendMessage(msg);
-            }
+            DetectorManager.notifyClientChange(ClientDetectorExtra.getInstance(), player.getName(), cachedBrand, newBrand, "alert-ingame-change");
         }
     }
 }

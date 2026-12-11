@@ -66,31 +66,35 @@ public class DetectorManager implements Listener{
             checkBlacklistAndExecuteActions(instance, p, brand);
 
             ClientDetectorExtra.getServerImplementation().async().runNow(() -> {
-                final String format = instance.getRawMessage("player-info");
-                final String message = format
+                final String message = instance.getRawMessage("player-info")
                         .replace("%player%", pName)
                         .replace("%brand%", brand)
-                        .replace("%is_bedrock%", bedrock ? "Oui" : "Non");
-                final String finalMessage = instance.getPrefix() + message;
+                        .replace("%is_bedrock%", instance.yesNo(bedrock));
+                instance.broadcastAdmins(instance.getPrefix() + message);
 
-                if (instance.isNotifyConsole()) {
-                    Bukkit.getConsoleSender().sendMessage(finalMessage);
+                handleWebhook(instance, pName, brand, bedrock);
+
+                final santexfr.internal.HistoryManager history = instance.getHistoryManager();
+                if (history != null) {
+                    final String previous = history.record(p.getUniqueId(), pName, brand, bedrock);
+                    if (previous != null && !previous.equals(brand)
+                            && instance.getConfig().getBoolean("history.alert-on-change", true)) {
+                        notifyClientChange(instance, pName, previous, brand, "alert-login-change");
+                    }
                 }
-
-                if (instance.isNotifyAdmin()) {
-                    final String perm = instance.getAdminPermission();
-                    ClientDetectorExtra.getServerImplementation().global().run(() -> {
-                        for (Player admin : Bukkit.getOnlinePlayers()) {
-                            if (admin.hasPermission(perm)) {
-                                admin.sendMessage(finalMessage);
-                            }
-                        }
-                    });
-                }
-
-                CompletableFuture.runAsync(() -> handleWebhook(instance, pName, brand, bedrock));
             });
         }, 3L);
+    }
+
+    /** Alerte admins/console + webhook Discord lors d'un changement de client. */
+    public static void notifyClientChange(ClientDetectorExtra instance, String name, String oldBrand, String newBrand, String msgKey) {
+        instance.broadcastAdmins(instance.getPrefix() + instance.getRawMessage(msgKey)
+                .replace("%player%", name).replace("%old%", oldBrand).replace("%new%", newBrand));
+        if (instance.isWebhookEnabled() && instance.isWebhookAlertChange()) {
+            final String msg = instance.getRawMessage("webhook-change")
+                    .replace("%player%", name).replace("%old%", oldBrand).replace("%new%", newBrand);
+            CompletableFuture.runAsync(() -> DiscordWebhook.send(instance.getWebhookUrl(), msg));
+        }
     }
 
     private void checkBlacklistAndExecuteActions(ClientDetectorExtra instance, Player p, String brand) {
@@ -118,7 +122,9 @@ public class DetectorManager implements Listener{
                 ClientDetectorExtra.getServerImplementation().global().run(() -> {
                     switch (type) {
                         case "KICK":
-                            p.kick(net.kyori.adventure.text.minimessage.MiniMessage.miniMessage().deserialize(value.isEmpty() ? "<red>Client non autorisé !" : value));
+                            p.kick(value.isEmpty()
+                                    ? net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection().deserialize(instance.getRawMessage("blacklist-default-kick"))
+                                    : net.kyori.adventure.text.minimessage.MiniMessage.miniMessage().deserialize(value));
                             break;
                         case "BAN":
                             Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "ban " + p.getName() + " " + value);
@@ -127,10 +133,8 @@ public class DetectorManager implements Listener{
                             Bukkit.dispatchCommand(Bukkit.getConsoleSender(), value);
                             break;
                         case "NOTIFY":
-                            String alertMsg = instance.getPrefix() + "§c[Alerte Blacklist] §f" + p.getName() + " utilise un client interdit : §e" + brand;
-                            for (Player admin : Bukkit.getOnlinePlayers()) {
-                                if (admin.hasPermission(instance.getAdminPermission())) admin.sendMessage(alertMsg);
-                            }
+                            instance.broadcastAdmins(instance.getPrefix() + instance.getRawMessage("alert-blacklist")
+                                    .replace("%player%", p.getName()).replace("%brand%", brand));
                             break;
                     }
                 });
@@ -161,7 +165,7 @@ public class DetectorManager implements Listener{
             String finalWebhookMessage = webhookFormat
                     .replace("%player%", name)
                     .replace("%brand%", brand)
-                    .replace("%is_bedrock%", bedrock ? "Oui" : "Non");
+                    .replace("%is_bedrock%", instance.yesNo(bedrock));
 
             DiscordWebhook.send(instance.getWebhookUrl(), finalWebhookMessage);
         }

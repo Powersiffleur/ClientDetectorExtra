@@ -5,6 +5,7 @@ api-version: "1.17"
 folia-supported: true
 load: POSTWORLD
 author: SantexFR
+softdepend: [PlaceholderAPI, floodgate]
 commands:
   clientdetector:
     description: Commande principale du plugin.
