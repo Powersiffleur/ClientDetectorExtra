@@ -13,8 +13,22 @@ import java.util.List;
 public class ClientTabCompleter implements org.bukkit.command.TabCompleter{
     @Override
     public@Nullable List<@NotNull String>onTabComplete(@NotNull CommandSender s,@NotNull Command c,@NotNull String l,@NotNull String[]args){
-        if(args.length==1)return Arrays.asList("info","reload","gui","stats", "dump", "list");
-        if(args.length==2&&args[0].equalsIgnoreCase("info"))return null;
+        if(!s.hasPermission(ClientDetectorExtra.getInstance().getAdminPermission()))return Collections.emptyList();
+        if(args.length==1)return filter(Arrays.asList("info","list","mods","history","gui","stats","dump","reload"),args[0]);
+        if(args.length==2){
+            final String sub=args[0].toLowerCase();
+            if(sub.equals("info")||sub.equals("check")||sub.equals("mods")||sub.equals("history"))return null;
+            if(sub.equals("list")){
+                final List<String> brands=new java.util.ArrayList<>(ClientDetectorExtra.getApi().getActiveClientBrands());
+                brands.add("bedrock");
+                return filter(brands,args[1]);
+            }
+        }
         return Collections.emptyList();
+    }
+
+    private static @NotNull List<String> filter(@NotNull List<String> options,@NotNull String prefix){
+        final String p=prefix.toLowerCase();
+        return options.stream().filter(o->o.toLowerCase().startsWith(p)).collect(java.util.stream.Collectors.toList());
     }
 }

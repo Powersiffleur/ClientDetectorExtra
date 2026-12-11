@@ -97,7 +97,7 @@ public class ClientMenu implements Listener {
 
             final List<String> lore=ClientDetectorExtra.getInstance().getMessageList("gui-player-lore").stream()
                     .map(line -> line.replace("%uuid%",target.getUniqueId().toString())
-                            .replace("%is_bedrock%",api.isBedrock(target) ? "Oui" : "Non"))
+                            .replace("%is_bedrock%",ClientDetectorExtra.getInstance().yesNo(api.isBedrock(target))))
                     .collect(Collectors.toList());
 
             meta.setLore(lore);
@@ -113,8 +113,10 @@ public class ClientMenu implements Listener {
         final String title=getMsg("gui-action-title").replace("%player%",target.getName());
         Inventory inv=Bukkit.createInventory(null,27,title);
 
-        inv.setItem(11,createItem(Material.ENDER_PEARL,getMsg("gui-action-teleport")));
-        inv.setItem(15,createItem(Material.BARRIER,getMsg("gui-back-button")));
+        inv.setItem(10,createItem(Material.ENDER_PEARL,getMsg("gui-action-teleport")));
+        inv.setItem(12,createItem(Material.IRON_DOOR,getMsg("gui-action-kick")));
+        inv.setItem(14,createItem(Material.NAME_TAG,getMsg("gui-action-uuid")));
+        inv.setItem(16,createItem(Material.BARRIER,getMsg("gui-back-button")));
 
         admin.openInventory(inv);
     }
@@ -136,15 +138,26 @@ public class ClientMenu implements Listener {
         final String name=current.getItemMeta().getDisplayName();
         
         if(title.startsWith(actionRoot)){
-            if(name.equals(getMsg("gui-action-teleport"))){
-                String targetName=title.replace(actionRoot,"");
-                Player target=Bukkit.getPlayerExact(targetName);
-                if(target != null){
-                    player.teleportAsync(target.getLocation());
-                    player.sendMessage(ClientDetectorExtra.getInstance().getPrefix()+"§aTéléporté vers "+target.getName());
-                }else {
-                    player.sendMessage(ClientDetectorExtra.getInstance().getPrefix()+"§cJoueur hors ligne.");
-                }
+            final ClientDetectorExtra inst=ClientDetectorExtra.getInstance();
+            final String targetName=org.bukkit.ChatColor.stripColor(title.replace(actionRoot,""));
+            final Player target=Bukkit.getPlayerExact(targetName);
+            final boolean isAction=name.equals(getMsg("gui-action-teleport"))||name.equals(getMsg("gui-action-kick"))||name.equals(getMsg("gui-action-uuid"));
+            if(isAction&&target==null){
+                player.sendMessage(inst.getMessage("target-offline"));
+                player.closeInventory();
+            }else if(name.equals(getMsg("gui-action-teleport"))){
+                player.teleportAsync(target.getLocation());
+                player.sendMessage(inst.getMessage("teleported").replace("%player%",target.getName()));
+                player.closeInventory();
+            }else if(name.equals(getMsg("gui-action-kick"))){
+                final String kickMsg=getMsg("kicked-by-admin");
+                ClientDetectorExtra.getServerImplementation().entity(target).run(()->target.kick(
+                        net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection().deserialize(kickMsg)));
+                player.sendMessage(inst.getMessage("kick-done").replace("%player%",target.getName()));
+                player.closeInventory();
+            }else if(name.equals(getMsg("gui-action-uuid"))){
+                player.sendMessage(inst.getComponent("uuid-copy",java.util.Map.of(
+                        "%player%",target.getName(),"%uuid%",target.getUniqueId().toString())));
                 player.closeInventory();
             }else if(name.equals(getMsg("gui-back-button"))){
                 openMainMenu(player,0);
