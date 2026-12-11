@@ -90,7 +90,7 @@ public class DetectorManager implements Listener{
         ClientDetectorExtra.getServerImplementation().global().execute(() ->
                 Bukkit.getPluginManager().callEvent(new PlayerClientChangeEvent(p, oldBrand, newBrand, inGame)));
 
-        if (!inGame && !instance.getConfig().getBoolean("history.alert-on-change", true)) return;
+        if (!inGame && !instance.getSettings().historyAlertOnChange) return;
 
         final String name = p.getName();
         instance.broadcastAdmins(instance.getPrefix() + instance.getRawMessage(inGame ? "alert-ingame-change" : "alert-login-change")
@@ -120,52 +120,89 @@ public class DetectorManager implements Listener{
 
     /** Blacklist/whitelist des clients. */
     private void checkBrand(ClientDetectorExtra instance, Player p, String brand) {
-        if (!instance.getConfig().getBoolean("blacklist.enabled", false)) return;
+        final Settings st = instance.getSettings();
+        if (!st.blacklistEnabled) return;
         if (p.hasPermission("clientdetector.bypass.blacklist")) return;
 
-        final boolean whitelist = instance.getConfig().getString("blacklist.mode", "blacklist").equalsIgnoreCase("whitelist");
-        final boolean restricted = whitelist
-                ? !matchesAny(brand, instance.getConfig().getStringList("blacklist.allowed-brands"))
-                : matchesAny(brand, instance.getConfig().getStringList("blacklist.restricted-brands"));
+        final boolean restricted = st.whitelistMode
+                ? !matchesAny(brand, st.allowedBrands)
+                : matchesAny(brand, st.restrictedBrands);
 
-        if (restricted) executeActions(instance, p, brand, whitelist ? "alert-whitelist" : "alert-blacklist");
+        if (restricted) punish(instance, p, brand, st.whitelistMode ? "alert-whitelist" : "alert-blacklist");
     }
 
     /** Blacklist des mods, appelée par ModChannelListener une fois les mods détectés. */
     public static void checkMods(ClientDetectorExtra instance, Player p, List<String> mods) {
-        if (!instance.getConfig().getBoolean("blacklist.enabled", false)) return;
+        final Settings st = instance.getSettings();
+        if (!st.blacklistEnabled) return;
         if (p.hasPermission("clientdetector.bypass.blacklist")) return;
 
-        final List<String> forbidden = instance.getConfig().getStringList("blacklist.restricted-mods");
         final List<String> found = new ArrayList<>();
         for (String mod : mods) {
-            if (matchesAny(mod, forbidden)) found.add(mod);
+            if (matchesAny(mod, st.restrictedMods)) found.add(mod);
         }
-        if (!found.isEmpty()) executeActions(instance, p, String.join(", ", found), "alert-blacklist-mod");
+        if (!found.isEmpty()) punish(instance, p, String.join(", ", found), "alert-blacklist-mod");
     }
 
-    private static void executeActions(ClientDetectorExtra instance, Player p, String detail, String alertKey) {
-        for (String action : instance.getConfig().getStringList("blacklist.actions")) {
+    /** Gère le mode observation et les sanctions graduées, puis exécute les actions. */
+    private static void punish(ClientDetectorExtra instance, Player p, String detail, String alertKey) {
+        final Settings st = instance.getSettings();
+
+        if (st.observeOnly) {
+            instance.broadcastAdmins(instance.getPrefix() + instance.getRawMessage("alert-observe")
+                    + instance.getRawMessage(alertKey).replace("%player%", p.getName()).replace("%brand%", detail));
+            return;
+        }
+
+        final santexfr.internal.HistoryManager history = instance.getHistoryManager();
+        if (!st.graduatedEnabled || history == null) {
+            executeActions(instance, p, detail, alertKey, st.actions, 0);
+            return;
+        }
+
+        ClientDetectorExtra.getServerImplementation().async().runNow(() -> {
+            final long since = System.currentTimeMillis() - st.graduatedWindowDays * 86_400_000L;
+            final int strike = history.addViolation(p.getUniqueId(), detail, since);
+            executeActions(instance, p, detail, alertKey, st.actionsForStrike(strike), strike);
+        });
+    }
+
+    private static void executeActions(ClientDetectorExtra instance, Player p, String detail, String alertKey, List<String> actions, int strike) {
+        final int delay = instance.getSettings().kickDelaySeconds;
+        boolean graceShown = false;
+
+        for (String action : actions) {
             String[] parts = action.split(":", 2);
             String type = parts[0].trim().toUpperCase();
-            String value = parts.length > 1 ? parts[1].replace("%player%", p.getName()).replace("%brand%", detail) : "";
+            String value = parts.length > 1 ? parts[1].replace("%player%", p.getName()).replace("%brand%", detail).replace("%strike%", String.valueOf(strike)) : "";
+
+            // Délai de grâce : titre à l'écran, puis la sanction quelques secondes plus tard
+            if (delay > 0 && (type.equals("KICK") || type.equals("BAN")) && !graceShown) {
+                graceShown = true;
+                showGraceTitle(instance, p, delay);
+            }
+            final long delayTicks = (type.equals("KICK") || type.equals("BAN")) ? delay * 20L : 0L;
 
             switch (type) {
-                case "KICK" -> ClientDetectorExtra.getServerImplementation().entity(p).run(() -> p.kick(value.isEmpty()
+                case "KICK" -> runLater(p, delayTicks, () -> p.kick(value.isEmpty()
                         ? net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection().deserialize(instance.getRawMessage("blacklist-default-kick"))
                         : net.kyori.adventure.text.minimessage.MiniMessage.miniMessage().deserialize(value)));
-                case "BAN" -> ClientDetectorExtra.getServerImplementation().global().run(() ->
-                        Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "ban " + p.getName() + " " + value));
+                case "BAN" -> runLater(p, delayTicks, () -> ClientDetectorExtra.getServerImplementation().global().run(() ->
+                        Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "ban " + p.getName() + " " + value)));
                 case "COMMAND" -> ClientDetectorExtra.getServerImplementation().global().run(() ->
                         Bukkit.dispatchCommand(Bukkit.getConsoleSender(), value));
+                case "MESSAGE" -> ClientDetectorExtra.getServerImplementation().entity(p).run(() ->
+                        p.sendMessage(net.kyori.adventure.text.minimessage.MiniMessage.miniMessage().deserialize(value)));
                 case "NOTIFY" -> {
-                    instance.broadcastAdmins(instance.getPrefix() + instance.getRawMessage(alertKey)
-                            .replace("%player%", p.getName()).replace("%brand%", detail));
-                    if (instance.isWebhookEnabled() && instance.getConfig().getBoolean("webhooks.alert-blacklist", true)) {
+                    String alert = instance.getRawMessage(alertKey).replace("%player%", p.getName()).replace("%brand%", detail);
+                    if (strike > 0) alert += instance.getRawMessage("alert-strike").replace("%strike%", String.valueOf(strike));
+                    instance.broadcastAdmins(instance.getPrefix() + alert);
+                    if (instance.isWebhookEnabled() && instance.getSettings().webhookAlertBlacklist) {
                         if (instance.isWebhookEmbed()) {
                             final Map<String, String> fields = new LinkedHashMap<>();
                             fields.put(instance.getRawMessage("webhook-field-player"), p.getName());
                             fields.put(instance.getRawMessage("webhook-field-client"), detail);
+                            if (strike > 0) fields.put(instance.getRawMessage("webhook-field-strike"), String.valueOf(strike));
                             DiscordWebhook.sendEmbed(instance.getWebhookUrl(), instance.getRawMessage("webhook-embed-blacklist-title").replace("%player%", p.getName()),
                                     instance.getEmbedColor("blacklist", 0xFF5555), p.getName(), fields);
                         } else {
@@ -174,9 +211,23 @@ public class DetectorManager implements Listener{
                         }
                     }
                 }
-                default -> instance.getLogger().warning("Action inconnue dans blacklist.actions : " + action);
+                default -> instance.getLogger().warning("Action inconnue dans la blacklist : " + action);
             }
         }
+    }
+
+    private static void runLater(Player p, long ticks, Runnable task) {
+        if (ticks <= 0) ClientDetectorExtra.getServerImplementation().entity(p).run(() -> { if (p.isOnline()) task.run(); });
+        else ClientDetectorExtra.getServerImplementation().entity(p).runDelayed(() -> { if (p.isOnline()) task.run(); }, ticks);
+    }
+
+    private static void showGraceTitle(ClientDetectorExtra instance, Player p, int seconds) {
+        final var legacy = net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection();
+        final net.kyori.adventure.title.Title title = net.kyori.adventure.title.Title.title(
+                legacy.deserialize(instance.getRawMessage("grace-title")),
+                legacy.deserialize(instance.getRawMessage("grace-subtitle").replace("%seconds%", String.valueOf(seconds))),
+                net.kyori.adventure.title.Title.Times.times(java.time.Duration.ofMillis(250), java.time.Duration.ofSeconds(seconds), java.time.Duration.ofMillis(250)));
+        ClientDetectorExtra.getServerImplementation().entity(p).run(() -> p.showTitle(title));
     }
 
     private void handleJoinWebhook(ClientDetectorExtra instance, String name, String brand, boolean bedrock) {
