@@ -53,4 +53,18 @@ public class ClientDetectorProvider implements ClientDetectorAPI{
         }
         return stats;
     }
+
+    public @NotNull List<String> getMods(@NotNull Player p){
+        return ModChannelListener.getMods(p);
+    }
+
+    public boolean isHistoryEnabled(){
+        return santexfr.ClientDetectorExtra.getInstance().getHistoryManager()!=null;
+    }
+
+    public @NotNull java.util.concurrent.CompletableFuture<List<santexfr.api.HistoryEntry>> getHistory(@NotNull String playerName,int limit){
+        final HistoryManager history=santexfr.ClientDetectorExtra.getInstance().getHistoryManager();
+        if(history==null)return java.util.concurrent.CompletableFuture.completedFuture(Collections.emptyList());
+        return java.util.concurrent.CompletableFuture.supplyAsync(()->history.getHistory(playerName,limit));
+    }
 }
