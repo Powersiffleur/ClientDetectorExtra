@@ -1,74 +1,116 @@
 package santexfr;
 
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.SkullMeta;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 import santexfr.api.ClientDetectorAPI;
+import santexfr.api.HistoryEntry;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.stream.Collectors;
+import java.text.SimpleDateFormat;
+import java.util.*;
 
+/**
+ * Menus du plugin. Chaque inventaire porte un {@link Menu} comme holder : les clics sont reconnus par le holder
+ * et par le numéro de slot, jamais par le titre ou le nom des items.
+ */
 @SuppressWarnings({"unused","UnusedReturnValue"})
-public class ClientMenu implements Listener {
+public class ClientMenu implements Listener{
     private static final int ITEMS_PER_PAGE=45;
+    private static final int SLOT_PREVIOUS=45,SLOT_BACK=49,SLOT_NEXT=53;
+    private static final int SLOT_TP=10,SLOT_KICK=11,SLOT_UUID=12,SLOT_MODS=14,SLOT_HISTORY=15,SLOT_ACTION_BACK=16;
 
-    private static @NotNull String getMsg(@NotNull String key){
+    private enum Type{MAIN,PLAYERS,ACTIONS,MODS,HISTORY}
+
+    /** Holder qui identifie un menu et transporte son contexte. */
+    private static final class Menu implements InventoryHolder{
+        final Type type;
+        final int page;
+        final String brand;
+        final UUID target;
+        /** slot -> valeur (client ou joueur) pour les items de contenu. */
+        final Map<Integer,String> slots=new HashMap<>();
+        Inventory inventory;
+
+        Menu(Type type,int page,@Nullable String brand,@Nullable UUID target){
+            this.type=type;
+            this.page=page;
+            this.brand=brand;
+            this.target=target;
+        }
+
+        @Override
+        public @NotNull Inventory getInventory(){
+            return inventory;
+        }
+    }
+
+    private static @NotNull Component text(@NotNull String legacy){
+        return LegacyComponentSerializer.legacySection().deserialize(legacy).decoration(TextDecoration.ITALIC,false);
+    }
+
+    private static @NotNull String msg(@NotNull String key){
         return ClientDetectorExtra.getInstance().getRawMessage(key);
     }
 
-    private static @NotNull ItemStack createItem(@NotNull Material mat,@NotNull String name){
+    private static @NotNull ItemStack item(@NotNull Material mat,@NotNull String name,@NotNull List<String> lore){
         final ItemStack item=new ItemStack(mat);
         final ItemMeta meta=item.getItemMeta();
-        if(meta != null){
-            meta.setDisplayName(name);
+        if(meta!=null){
+            meta.displayName(text(name));
+            if(!lore.isEmpty())meta.lore(lore.stream().map(ClientMenu::text).toList());
             item.setItemMeta(meta);
         }
         return item;
     }
 
-    private static void addNavigation(@NotNull Inventory inv,int page,int totalItems,boolean isSubMenu){
-        if(page > 0)
-            inv.setItem(45,createItem(Material.ARROW,getMsg("gui-previous-page")));
+    private static @NotNull ItemStack item(@NotNull Material mat,@NotNull String name){
+        return item(mat,name,List.of());
+    }
 
-        if(isSubMenu)
-            inv.setItem(49,createItem(Material.BARRIER,getMsg("gui-back-button")));
+    private static @NotNull Inventory create(@NotNull Menu menu,int size,@NotNull String title){
+        final Inventory inv=Bukkit.createInventory(menu,size,text(title));
+        menu.inventory=inv;
+        return inv;
+    }
 
-        if((page+1) * ITEMS_PER_PAGE < totalItems)
-            inv.setItem(53,createItem(Material.ARROW,getMsg("gui-next-page")));
+    private static void addNavigation(@NotNull Inventory inv,int page,int totalItems,boolean back){
+        if(page>0)inv.setItem(SLOT_PREVIOUS,item(Material.ARROW,msg("gui-previous-page")));
+        if(back)inv.setItem(SLOT_BACK,item(Material.BARRIER,msg("gui-back-button")));
+        if((page+1)*ITEMS_PER_PAGE<totalItems)inv.setItem(SLOT_NEXT,item(Material.ARROW,msg("gui-next-page")));
     }
 
     public static void openMainMenu(@NotNull Player player,int page){
         final ClientDetectorAPI api=ClientDetectorExtra.getApi();
         final List<String> brands=new ArrayList<>(api.getActiveClientBrands());
+        Collections.sort(brands);
+        page=Math.max(0,page);
 
-        final String title=getMsg("gui-main-title").replace("%page%",String.valueOf(page+1));
-        final Inventory inv=Bukkit.createInventory(null,54,title);
+        final Menu menu=new Menu(Type.MAIN,page,null,null);
+        final Inventory inv=create(menu,54,msg("gui-main-title").replace("%page%",String.valueOf(page+1)));
 
-        int start=page * ITEMS_PER_PAGE;
-        int end=Math.min(start+ITEMS_PER_PAGE,brands.size());
-
-        for (int i=start; i < end; i++){
+        final int start=page*ITEMS_PER_PAGE;
+        final int end=Math.min(start+ITEMS_PER_PAGE,brands.size());
+        for(int i=start;i<end;i++){
             final String brand=brands.get(i);
-            final ItemStack item=new ItemStack(Material.BOOK);
-            final ItemMeta meta=item.getItemMeta();
-            meta.setDisplayName("§b"+brand);
-
+            final String count=String.valueOf(api.getPlayersByClientBrand(brand).size());
             final List<String> lore=ClientDetectorExtra.getInstance().getMessageList("gui-client-lore").stream()
-                    .map(line -> line.replace("%count%",String.valueOf(api.getPlayersByClientBrand(brand).size())))
-                    .collect(Collectors.toList());
-
-            meta.setLore(lore);
-            item.setItemMeta(meta);
-            inv.addItem(item);
+                    .map(line->line.replace("%count%",count)).toList();
+            inv.setItem(i-start,item(Material.BOOK,"§b"+brand,lore));
+            menu.slots.put(i-start,brand);
         }
 
         addNavigation(inv,page,brands.size(),false);
@@ -78,173 +120,156 @@ public class ClientMenu implements Listener {
     public static void openPlayerListMenu(@NotNull Player player,@NotNull String brand,int page){
         final ClientDetectorAPI api=ClientDetectorExtra.getApi();
         final List<Player> players=api.getPlayersByClientBrand(brand);
+        page=Math.max(0,page);
 
-        final String title=getMsg("gui-sub-title")
-                .replace("%brand%",brand)
-                .replace("%page%",String.valueOf(page+1));
+        final Menu menu=new Menu(Type.PLAYERS,page,brand,null);
+        final Inventory inv=create(menu,54,msg("gui-sub-title").replace("%brand%",brand).replace("%page%",String.valueOf(page+1)));
 
-        final Inventory inv=Bukkit.createInventory(null,54,title);
-
-        final int start=page * ITEMS_PER_PAGE;
+        final int start=page*ITEMS_PER_PAGE;
         final int end=Math.min(start+ITEMS_PER_PAGE,players.size());
-
-        for (int i=start; i < end; i++){
+        for(int i=start;i<end;i++){
             final Player target=players.get(i);
-            final ItemStack head=new ItemStack(Material.PLAYER_HEAD);
-            final SkullMeta meta=(SkullMeta) head.getItemMeta();
-            meta.setOwningPlayer(target);
-            meta.setDisplayName("§e"+target.getName());
-
             final List<String> lore=ClientDetectorExtra.getInstance().getMessageList("gui-player-lore").stream()
-                    .map(line -> line.replace("%uuid%",target.getUniqueId().toString())
+                    .map(line->line.replace("%uuid%",target.getUniqueId().toString())
                             .replace("%is_bedrock%",ClientDetectorExtra.getInstance().yesNo(api.isBedrock(target))))
-                    .collect(Collectors.toList());
-
-            meta.setLore(lore);
-            head.setItemMeta(meta);
-            inv.addItem(head);
+                    .toList();
+            final ItemStack head=item(Material.PLAYER_HEAD,"§e"+target.getName(),lore);
+            if(head.getItemMeta() instanceof SkullMeta meta){
+                meta.setOwningPlayer(target);
+                head.setItemMeta(meta);
+            }
+            inv.setItem(i-start,head);
+            menu.slots.put(i-start,target.getUniqueId().toString());
         }
 
         addNavigation(inv,page,players.size(),true);
         player.openInventory(inv);
     }
 
-    public static void openActionMenu(Player admin,Player target){
-        final String title=getMsg("gui-action-title").replace("%player%",target.getName());
-        Inventory inv=Bukkit.createInventory(null,27,title);
+    public static void openActionMenu(@NotNull Player admin,@NotNull Player target){
+        final Menu menu=new Menu(Type.ACTIONS,0,null,target.getUniqueId());
+        final Inventory inv=create(menu,27,msg("gui-action-title").replace("%player%",target.getName()));
 
-        inv.setItem(10,createItem(Material.ENDER_PEARL,getMsg("gui-action-teleport")));
-        inv.setItem(11,createItem(Material.IRON_DOOR,getMsg("gui-action-kick")));
-        inv.setItem(12,createItem(Material.NAME_TAG,getMsg("gui-action-uuid")));
-        inv.setItem(14,createItem(Material.COMMAND_BLOCK,getMsg("gui-action-mods")));
-        inv.setItem(15,createItem(Material.CLOCK,getMsg("gui-action-history")));
-        inv.setItem(16,createItem(Material.BARRIER,getMsg("gui-back-button")));
+        inv.setItem(SLOT_TP,item(Material.ENDER_PEARL,msg("gui-action-teleport")));
+        inv.setItem(SLOT_KICK,item(Material.IRON_DOOR,msg("gui-action-kick")));
+        inv.setItem(SLOT_UUID,item(Material.NAME_TAG,msg("gui-action-uuid")));
+        inv.setItem(SLOT_MODS,item(Material.COMMAND_BLOCK,msg("gui-action-mods")));
+        inv.setItem(SLOT_HISTORY,item(Material.CLOCK,msg("gui-action-history")));
+        inv.setItem(SLOT_ACTION_BACK,item(Material.BARRIER,msg("gui-back-button")));
 
         admin.openInventory(inv);
     }
 
     public static void openModsMenu(@NotNull Player admin,@NotNull Player target){
-        final Inventory inv=Bukkit.createInventory(null,54,getMsg("gui-mods-title").replace("%player%",target.getName()));
+        final Menu menu=new Menu(Type.MODS,0,null,target.getUniqueId());
+        final Inventory inv=create(menu,54,msg("gui-mods-title").replace("%player%",target.getName()));
         final List<String> mods=ClientDetectorExtra.getApi().getMods(target);
         if(mods.isEmpty()){
-            inv.setItem(22,createItem(Material.GRAY_DYE,ClientDetectorExtra.getInstance().getRawMessage("mods-empty").replace("%player%",target.getName())));
+            inv.setItem(22,item(Material.GRAY_DYE,msg("mods-empty").replace("%player%",target.getName())));
         }else{
-            for(int i=0;i<Math.min(45,mods.size());i++)inv.setItem(i,createItem(Material.PAPER,"§f"+mods.get(i)));
+            for(int i=0;i<Math.min(ITEMS_PER_PAGE,mods.size());i++)inv.setItem(i,item(Material.PAPER,"§f"+mods.get(i)));
         }
-        inv.setItem(49,createItem(Material.BARRIER,getMsg("gui-back-button")));
+        inv.setItem(SLOT_BACK,item(Material.BARRIER,msg("gui-back-button")));
         admin.openInventory(inv);
     }
 
     public static void openHistoryMenu(@NotNull Player admin,@NotNull Player target){
         final ClientDetectorExtra inst=ClientDetectorExtra.getInstance();
-        ClientDetectorExtra.getApi().getHistory(target.getName(),45).thenAccept(entries->
+        final String targetName=target.getName();
+        final UUID targetId=target.getUniqueId();
+        ClientDetectorExtra.getApi().getHistory(targetName,ITEMS_PER_PAGE).thenAccept(entries->
                 ClientDetectorExtra.getServerImplementation().entity(admin).run(()->{
                     if(!admin.isOnline())return;
-                    final Inventory inv=Bukkit.createInventory(null,54,getMsg("gui-history-title").replace("%player%",target.getName()));
-                    final java.text.SimpleDateFormat fmt=new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm");
+                    final Menu menu=new Menu(Type.HISTORY,0,null,targetId);
+                    final Inventory inv=create(menu,54,msg("gui-history-title").replace("%player%",targetName));
+                    final SimpleDateFormat fmt=new SimpleDateFormat("dd/MM/yyyy HH:mm");
                     if(entries.isEmpty()){
-                        inv.setItem(22,createItem(Material.GRAY_DYE,inst.getRawMessage(ClientDetectorExtra.getApi().isHistoryEnabled()?"history-empty":"history-disabled")));
+                        inv.setItem(22,item(Material.GRAY_DYE,msg(ClientDetectorExtra.getApi().isHistoryEnabled()?"history-empty":"history-disabled")));
                     }else{
                         for(int i=0;i<entries.size();i++){
-                            final santexfr.api.HistoryEntry en=entries.get(i);
-                            final ItemStack item=createItem(Material.MAP,"§b"+en.brand());
-                            final ItemMeta meta=item.getItemMeta();
-                            meta.setLore(List.of("§7"+fmt.format(new java.util.Date(en.time())),"§7Bedrock: §f"+inst.yesNo(en.bedrock())));
-                            item.setItemMeta(meta);
-                            inv.setItem(i,item);
+                            final HistoryEntry en=entries.get(i);
+                            inv.setItem(i,item(Material.MAP,"§b"+en.brand(),List.of(
+                                    "§7"+fmt.format(new Date(en.time())),
+                                    "§7Bedrock: §f"+inst.yesNo(en.bedrock()))));
                         }
                     }
-                    inv.setItem(49,createItem(Material.BARRIER,getMsg("gui-back-button")));
+                    inv.setItem(SLOT_BACK,item(Material.BARRIER,msg("gui-back-button")));
                     admin.openInventory(inv);
                 }));
     }
 
     @EventHandler
+    public void onDrag(InventoryDragEvent e){
+        if(e.getInventory().getHolder() instanceof Menu)e.setCancelled(true);
+    }
+
+    @EventHandler
     public void onClick(InventoryClickEvent e){
-        final String title=e.getView().getTitle();
-        final String mainRoot=getMsg("gui-main-title").split("%page%")[0];
-        final String subRoot=getMsg("gui-sub-title").split("%brand%")[0];
-        final String actionRoot=getMsg("gui-action-title").split("%player%")[0];
-
-        final String modsRoot=getMsg("gui-mods-title").split("%player%")[0];
-        final String historyRoot=getMsg("gui-history-title").split("%player%")[0];
-
-        if(!title.startsWith(mainRoot) && !title.startsWith(subRoot) && !title.startsWith(actionRoot)
-                && !title.startsWith(modsRoot) && !title.startsWith(historyRoot)) return;
-
+        if(!(e.getInventory().getHolder() instanceof Menu menu))return;
         e.setCancelled(true);
-        final ItemStack current=e.getCurrentItem();
-        if(current == null || !current.hasItemMeta()) return;
+        if(!(e.getWhoClicked() instanceof Player player))return;
+        //Clic dans l'inventaire du joueur (en bas) : ignoré
+        if(e.getClickedInventory()==null||e.getClickedInventory()!=e.getInventory())return;
 
-        final Player player=(Player) e.getWhoClicked();
-        final String name=current.getItemMeta().getDisplayName();
-        
-        if(title.startsWith(modsRoot)||title.startsWith(historyRoot)){
-            if(name.equals(getMsg("gui-back-button"))){
-                final String root=title.startsWith(modsRoot)?modsRoot:historyRoot;
-                final Player target=Bukkit.getPlayerExact(org.bukkit.ChatColor.stripColor(title.replace(root,"")));
+        final int slot=e.getRawSlot();
+        final ClientDetectorExtra inst=ClientDetectorExtra.getInstance();
+
+        switch(menu.type){
+            case MAIN->{
+                if(slot==SLOT_PREVIOUS)openMainMenu(player,menu.page-1);
+                else if(slot==SLOT_NEXT)openMainMenu(player,menu.page+1);
+                else if(menu.slots.containsKey(slot))openPlayerListMenu(player,menu.slots.get(slot),0);
+            }
+            case PLAYERS->{
+                if(slot==SLOT_PREVIOUS)openPlayerListMenu(player,menu.brand,menu.page-1);
+                else if(slot==SLOT_NEXT)openPlayerListMenu(player,menu.brand,menu.page+1);
+                else if(slot==SLOT_BACK)openMainMenu(player,0);
+                else if(menu.slots.containsKey(slot)){
+                    final Player target=Bukkit.getPlayer(UUID.fromString(menu.slots.get(slot)));
+                    if(target!=null)openActionMenu(player,target);
+                    else player.sendMessage(inst.getMessage("target-offline"));
+                }
+            }
+            case ACTIONS->{
+                if(slot==SLOT_ACTION_BACK){
+                    openMainMenu(player,0);
+                    return;
+                }
+                if(slot!=SLOT_TP&&slot!=SLOT_KICK&&slot!=SLOT_UUID&&slot!=SLOT_MODS&&slot!=SLOT_HISTORY)return;
+                final Player target=Bukkit.getPlayer(menu.target);
+                if(target==null){
+                    player.sendMessage(inst.getMessage("target-offline"));
+                    player.closeInventory();
+                    return;
+                }
+                switch(slot){
+                    case SLOT_TP->{
+                        player.teleportAsync(target.getLocation());
+                        player.sendMessage(inst.getMessage("teleported").replace("%player%",target.getName()));
+                        player.closeInventory();
+                    }
+                    case SLOT_KICK->{
+                        final Component kickMsg=text(msg("kicked-by-admin"));
+                        ClientDetectorExtra.getServerImplementation().entity(target).run(()->target.kick(kickMsg));
+                        player.sendMessage(inst.getMessage("kick-done").replace("%player%",target.getName()));
+                        player.closeInventory();
+                    }
+                    case SLOT_UUID->{
+                        player.sendMessage(inst.getComponent("uuid-copy",Map.of(
+                                "%player%",target.getName(),"%uuid%",target.getUniqueId().toString())));
+                        player.closeInventory();
+                    }
+                    case SLOT_MODS->openModsMenu(player,target);
+                    case SLOT_HISTORY->openHistoryMenu(player,target);
+                    default->{}
+                }
+            }
+            case MODS,HISTORY->{
+                if(slot!=SLOT_BACK)return;
+                final Player target=Bukkit.getPlayer(menu.target);
                 if(target!=null)openActionMenu(player,target);
                 else openMainMenu(player,0);
             }
-            return;
         }
-
-        if(title.startsWith(actionRoot)){
-            final ClientDetectorExtra inst=ClientDetectorExtra.getInstance();
-            final String targetName=org.bukkit.ChatColor.stripColor(title.replace(actionRoot,""));
-            final Player target=Bukkit.getPlayerExact(targetName);
-            final boolean isAction=name.equals(getMsg("gui-action-teleport"))||name.equals(getMsg("gui-action-kick"))||name.equals(getMsg("gui-action-uuid"))
-                    ||name.equals(getMsg("gui-action-mods"))||name.equals(getMsg("gui-action-history"));
-            if(isAction&&target==null){
-                player.sendMessage(inst.getMessage("target-offline"));
-                player.closeInventory();
-            }else if(name.equals(getMsg("gui-action-teleport"))){
-                player.teleportAsync(target.getLocation());
-                player.sendMessage(inst.getMessage("teleported").replace("%player%",target.getName()));
-                player.closeInventory();
-            }else if(name.equals(getMsg("gui-action-kick"))){
-                final String kickMsg=getMsg("kicked-by-admin");
-                ClientDetectorExtra.getServerImplementation().entity(target).run(()->target.kick(
-                        net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection().deserialize(kickMsg)));
-                player.sendMessage(inst.getMessage("kick-done").replace("%player%",target.getName()));
-                player.closeInventory();
-            }else if(name.equals(getMsg("gui-action-uuid"))){
-                player.sendMessage(inst.getComponent("uuid-copy",java.util.Map.of(
-                        "%player%",target.getName(),"%uuid%",target.getUniqueId().toString())));
-                player.closeInventory();
-            }else if(name.equals(getMsg("gui-action-mods"))){
-                openModsMenu(player,target);
-            }else if(name.equals(getMsg("gui-action-history"))){
-                openHistoryMenu(player,target);
-            }else if(name.equals(getMsg("gui-back-button"))){
-                openMainMenu(player,0);
-            }
-            return;
-        }
-        
-        int currentPage=0;
-        try {
-            final String[] parts=title.split("Page ");
-            if(parts.length > 1) currentPage=Integer.parseInt(parts[1].replaceAll("[^0-9]",""))-1;
-        } catch (Exception ignored){}
-
-        if(name.equals(getMsg("gui-previous-page"))){
-            if(title.startsWith(mainRoot)) openMainMenu(player,currentPage-1);
-            else openPlayerListMenu(player,extractBrand(title,subRoot),currentPage-1);
-        }else if(name.equals(getMsg("gui-next-page"))){
-            if(title.startsWith(mainRoot)) openMainMenu(player,currentPage+1);
-            else openPlayerListMenu(player,extractBrand(title,subRoot),currentPage+1);
-        }else if(name.equals(getMsg("gui-back-button"))){
-            openMainMenu(player,0);
-        }else if(title.startsWith(mainRoot) && current.getType() == Material.BOOK){
-            openPlayerListMenu(player,name.replace("§b",""),0);
-        }else if(title.startsWith(subRoot) && current.getType() == Material.PLAYER_HEAD){
-            Player target=Bukkit.getPlayerExact(org.bukkit.ChatColor.stripColor(name));
-            if(target != null) openActionMenu(player,target);
-        }
-    }
-
-    private @NotNull String extractBrand(@NotNull String title,@NotNull String root){
-        return title.replace(root,"").split(" \\(")[0];
     }
 }
