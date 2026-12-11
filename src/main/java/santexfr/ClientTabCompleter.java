@@ -17,13 +17,21 @@ public class ClientTabCompleter implements org.bukkit.command.TabCompleter{
         if(args.length==1)return filter(Arrays.asList("info","lookup","list","mods","history","export","gui","stats","alerts","dump","reload"),args[0]);
         if(args.length==2){
             final String sub=args[0].toLowerCase();
-            if(sub.equals("info")||sub.equals("check")||sub.equals("mods")||sub.equals("history")||sub.equals("lookup"))return null;
-            if(sub.equals("export"))return filter(Arrays.asList("history","stats"),args[1]);
-            if(sub.equals("stats"))return filter(Arrays.asList("24h","7d","30d"),args[1]);
-            if(sub.equals("list")){
-                final List<String> brands=new java.util.ArrayList<>(ClientDetectorExtra.getApi().getActiveClientBrands());
-                brands.add("bedrock");
-                return filter(brands,args[1]);
+            switch (sub) {
+                case "info", "check", "mods", "history", "lookup" -> {
+                    return null;
+                }
+                case "export" -> {
+                    return filter(Arrays.asList("history", "stats"), args[1]);
+                }
+                case "stats" -> {
+                    return filter(Arrays.asList("24h", "7d", "30d"), args[1]);
+                }
+                case "list" -> {
+                    final List<String> brands = new java.util.ArrayList<>(ClientDetectorExtra.getApi().getActiveClientBrands());
+                    brands.add("bedrock");
+                    return filter(brands, args[1]);
+                }
             }
         }
         if(args.length==3&&args[0].equalsIgnoreCase("export"))return filter(Arrays.asList("24h","7d","30d"),args[2]);
