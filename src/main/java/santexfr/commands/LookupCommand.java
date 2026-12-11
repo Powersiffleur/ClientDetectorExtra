@@ -5,9 +5,7 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import santexfr.ClientDetectorExtra;
-import santexfr.ClientMenu;
 import santexfr.internal.HistoryManager;
-import santexfr.internal.ModChannelListener;
 
 import java.text.SimpleDateFormat;
 import java.util.*;
