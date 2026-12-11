@@ -65,6 +65,7 @@ public class DiscordWebhook{
 
     private static void post(String urlString,String json){
         if(urlString==null||urlString.isEmpty())return;
+        ClientDetectorExtra.getInstance().debug("Webhook Discord : "+json);
         ClientDetectorExtra.getServerImplementation().async().runNow(()->{
             try{
                 final HttpURLConnection connection=(HttpURLConnection)java.net.URI.create(urlString).toURL().openConnection();

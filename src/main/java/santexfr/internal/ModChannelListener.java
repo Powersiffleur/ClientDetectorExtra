@@ -23,6 +23,7 @@ public class ModChannelListener implements Listener{
         final int idx=channel.indexOf(':');
         final String namespace=(idx>0?channel.substring(0,idx):channel).toLowerCase();
         final Player p=e.getPlayer();
+        ClientDetectorExtra.getInstance().debug("Canal enregistré par "+p.getName()+" : "+channel);
         mods.computeIfAbsent(p.getUniqueId(),k->ConcurrentHashMap.newKeySet()).add(namespace);
 
         //Premier canal de la session : on laisse le client finir d'enregistrer ses canaux, puis on analyse
@@ -30,6 +31,7 @@ public class ModChannelListener implements Listener{
             ClientDetectorExtra.getServerImplementation().entity(p).runDelayed(()->{
                 if(!p.isOnline())return;
                 final List<String> list=getMods(p);
+                ClientDetectorExtra.getInstance().debug("Mods de "+p.getName()+" : "+list);
                 org.bukkit.Bukkit.getPluginManager().callEvent(new santexfr.events.PlayerModsDetectEvent(p,list));
                 santexfr.DetectorManager.checkMods(ClientDetectorExtra.getInstance(),p,list);
             },60L);

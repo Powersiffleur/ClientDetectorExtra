@@ -72,7 +72,12 @@ public final class ClientDetectorExtra extends JavaPlugin{
         if(getConfig().getBoolean("history.enabled",true)){
             historyManager=new santexfr.internal.HistoryManager(this);
             if(!historyManager.init())historyManager=null;
-            else if(settings.historyRetentionDays>0){
+            else{
+                //Écritures groupées : la file d'attente est vidée toutes les 3 secondes
+                final santexfr.internal.HistoryManager hm=historyManager;
+                getServerImplementation().async().runAtFixedRate(hm::flush,60L,60L);
+            }
+            if(historyManager!=null&&settings.historyRetentionDays>0){
                 final int days=settings.historyRetentionDays;
                 final santexfr.internal.HistoryManager hm=historyManager;
                 getServerImplementation().async().runNow(()->{
@@ -217,6 +222,11 @@ public final class ClientDetectorExtra extends JavaPlugin{
 
     public boolean isWebhookAlertChange(){
         return webhookAlertChange;
+    }
+
+    /** Log détaillé, seulement si "debug: true" dans la config. */
+    public void debug(@NotNull String message){
+        if(settings!=null&&settings.debug)getLogger().info("[DEBUG] "+message);
     }
 
     public@NotNull Settings getSettings(){

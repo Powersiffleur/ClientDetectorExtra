@@ -17,6 +17,7 @@ public class BrandMessageListener implements PluginMessageListener {
         // Récupère la chaîne et nettoie les caractères invisibles de longueur
         String newBrand = new String(message, StandardCharsets.UTF_8).replaceAll("[^\\x20-\\x7E]", "");
 
+        ClientDetectorExtra.getInstance().debug("Brand reçu de " + player.getName() + " : \"" + newBrand + "\"");
         String cachedBrand = DetectorManager.getBrandOf(player);
         if (cachedBrand != null && !cachedBrand.equals(newBrand)) {
             DetectorManager.updateBrand(player, newBrand);
