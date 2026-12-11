@@ -1,0 +1,82 @@
+# Messages FR (format MiniMessage). Choisis la langue avec "language" dans config.yml.
+messages:
+  prefix: "<#888888>[<gradient:#55ffff:#5555ff>ClientDetector</gradient><#888888>] <#ffffff>"
+  bool-yes: "Oui"
+  bool-no: "Non"
+
+  #GUI
+  gui-main-title: "<#888888>▶ Clients (Page %page%)"
+  gui-sub-title: "<#888888>▶ %brand% (Page %page%)"
+  gui-previous-page: "<#ffa500>« Page Précédente"
+  gui-next-page: "<#ffa500>Page Suivante »"
+  gui-back-button: "<#ff5555>Retour au Menu Principal"
+  gui-action-title: "<#888888>Actions: <#55ffff>%player%"
+  gui-action-teleport: "<#55ff55>➤ Se téléporter"
+  gui-action-kick: "<#ff5555>✖ Expulser"
+  gui-action-uuid: "<#ffff55>✎ Copier l'UUID"
+  gui-client-lore:
+    - "<#aaaaaa>Cliquez pour voir les joueurs."
+    - ""
+    - "<#ffffff>Joueurs : <#55ffff>%count%"
+  gui-player-lore:
+    - "<#aaaaaa>UUID: <#ffffff>%uuid%"
+    - "<#aaaaaa>Bedrock: <#55ffff>%is_bedrock%"
+  teleported: "<#55ff55>Téléporté vers %player%."
+  target-offline: "<#ff5555>Joueur hors ligne."
+  kicked-by-admin: "<#ff5555>Tu as été expulsé par un administrateur."
+  kick-done: "<#55ff55>%player% a été expulsé."
+  uuid-copy: "<#aaaaaa>UUID de <#55ffff>%player%<#aaaaaa> : <#ffffff><click:copy_to_clipboard:'%uuid%'><hover:show_text:'Cliquer pour copier'><u>%uuid%</u></hover></click>"
+
+  #Général
+  reload: "<#55ff55>La configuration a été rechargée !"
+  no-permission: "<#ff5555>Tu n'as pas la permission d'utiliser cela."
+  player-only: "<#ff5555>Seul un joueur peut ouvrir le menu."
+  player-info: "<#aaaaaa>Joueur: <#55ffff>%player% <#888888>| <#aaaaaa>Client: <#55ffff>%brand% <#888888>| <#aaaaaa>Bedrock: <#55ffff>%is_bedrock%"
+  player-check: "<#aaaaaa>Infos sur <#55ffff>%target% <#888888>: <#aaaaaa>Client: <#55ffff>%brand% <#888888>| <#aaaaaa>Bedrock: <#55ffff>%is_bedrock%"
+  player-not-found: "<#ff5555>Ce joueur n'est pas en ligne."
+
+  #Stats
+  stats-header: "<#888888>[<#55ffff>Statistiques Globales<#888888>]"
+  stats-empty: "<#ff5555>Aucun joueur en ligne."
+  stats-line: "<#aaaaaa>- <#55ffff>%brand%<#ffffff>: %count% <#888888>%bar% <#55ff55>%percent%%"
+
+  #List
+  list-empty: "<#ff5555>Aucun joueur avec le client <#ffffff>%brand%<#ff5555>."
+  list-result: "<#aaaaaa>Joueurs avec <#55ffff>%brand% <#888888>(<#55ff55>%count%<#888888>)<#aaaaaa>: <#ffffff>%players%"
+
+  #Historique
+  history-header: "<#aaaaaa>Historique de <#55ffff>%player%<#aaaaaa> :"
+  history-line: "<#888888>%date% <#aaaaaa>- <#55ffff>%brand% <#888888>(Bedrock: %is_bedrock%)"
+  history-empty: "<#ff5555>Aucun historique pour ce joueur."
+  history-disabled: "<#ff5555>L'historique est désactivé."
+
+  #Mods
+  mods-result: "<#aaaaaa>Mods/canaux de <#55ffff>%player% <#888888>(<#55ff55>%count%<#888888>)<#aaaaaa>: <#ffffff>%mods%"
+  mods-empty: "<#ff5555>Aucun mod détecté pour <#ffffff>%player%<#ff5555>."
+
+  #Alertes
+  alert-ingame-change: "<#ff5555>[Alerte] <#ffffff>%player% a changé de client en jeu ! <#888888>(<#aaaaaa>%old% <#888888>-> <#55ffff>%new%<#888888>)"
+  alert-login-change: "<#ffaa00>[Info] <#ffffff>%player% a changé de client depuis sa dernière connexion <#888888>(<#aaaaaa>%old% <#888888>-> <#55ffff>%new%<#888888>)"
+  alert-blacklist: "<#ff5555>[Alerte Blacklist] <#ffffff>%player% utilise un client interdit : <#ffff55>%brand%"
+  blacklist-default-kick: "<red>Client non autorisé !"
+
+  #Dump
+  dump-generating: "<#ffff55>Génération du rapport de dump en cours..."
+  dump-success: "<#55ff55>Dump généré avec succès : <#55ffff>%url%"
+  dump-error: "<#ff5555>Erreur lors de la génération du dump : %error%"
+
+  #Webhooks (texte brut Discord)
+  webhook-message: "🔔 **%player%** a rejoint avec **%brand%** (Bedrock: %is_bedrock%)"
+  webhook-change: "⚠️ **%player%** a changé de client : **%old%** → **%new%**"
+
+  #Aide
+  help:
+    - "<#55ffff>--- ClientDetectorExtra ---"
+    - "<#ffffff>/%label% info <joueur> <#aaaaaa>- Voir le client d'un joueur"
+    - "<#ffffff>/%label% list <client> <#aaaaaa>- Liste les joueurs d'un client"
+    - "<#ffffff>/%label% mods <joueur> <#aaaaaa>- Mods détectés d'un joueur"
+    - "<#ffffff>/%label% history <joueur> <#aaaaaa>- Historique des clients"
+    - "<#ffffff>/%label% gui <#aaaaaa>- Ouvre le menu des clients"
+    - "<#ffffff>/%label% stats <#aaaaaa>- Affiche les pourcentages"
+    - "<#ffffff>/%label% dump <#aaaaaa>- Génère un lien Hastebin des statistiques"
+    - "<#ffffff>/%label% reload <#aaaaaa>- Recharge la config"

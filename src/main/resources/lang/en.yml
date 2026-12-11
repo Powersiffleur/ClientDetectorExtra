@@ -1,0 +1,82 @@
+# EN messages (MiniMessage format). Pick the language with "language" in config.yml.
+messages:
+  prefix: "<#888888>[<gradient:#55ffff:#5555ff>ClientDetector</gradient><#888888>] <#ffffff>"
+  bool-yes: "Yes"
+  bool-no: "No"
+
+  #GUI
+  gui-main-title: "<#888888>▶ Clients (Page %page%)"
+  gui-sub-title: "<#888888>▶ %brand% (Page %page%)"
+  gui-previous-page: "<#ffa500>« Previous Page"
+  gui-next-page: "<#ffa500>Next Page »"
+  gui-back-button: "<#ff5555>Back to Main Menu"
+  gui-action-title: "<#888888>Actions: <#55ffff>%player%"
+  gui-action-teleport: "<#55ff55>➤ Teleport"
+  gui-action-kick: "<#ff5555>✖ Kick"
+  gui-action-uuid: "<#ffff55>✎ Copy UUID"
+  gui-client-lore:
+    - "<#aaaaaa>Click to see players."
+    - ""
+    - "<#ffffff>Players: <#55ffff>%count%"
+  gui-player-lore:
+    - "<#aaaaaa>UUID: <#ffffff>%uuid%"
+    - "<#aaaaaa>Bedrock: <#55ffff>%is_bedrock%"
+  teleported: "<#55ff55>Teleported to %player%."
+  target-offline: "<#ff5555>Player is offline."
+  kicked-by-admin: "<#ff5555>You have been kicked by an administrator."
+  kick-done: "<#55ff55>%player% has been kicked."
+  uuid-copy: "<#aaaaaa>UUID of <#55ffff>%player%<#aaaaaa>: <#ffffff><click:copy_to_clipboard:'%uuid%'><hover:show_text:'Click to copy'><u>%uuid%</u></hover></click>"
+
+  #General
+  reload: "<#55ff55>Configuration reloaded!"
+  no-permission: "<#ff5555>You don't have permission to do that."
+  player-only: "<#ff5555>Only a player can open the menu."
+  player-info: "<#aaaaaa>Player: <#55ffff>%player% <#888888>| <#aaaaaa>Client: <#55ffff>%brand% <#888888>| <#aaaaaa>Bedrock: <#55ffff>%is_bedrock%"
+  player-check: "<#aaaaaa>Info about <#55ffff>%target% <#888888>: <#aaaaaa>Client: <#55ffff>%brand% <#888888>| <#aaaaaa>Bedrock: <#55ffff>%is_bedrock%"
+  player-not-found: "<#ff5555>This player is not online."
+
+  #Stats
+  stats-header: "<#888888>[<#55ffff>Global Statistics<#888888>]"
+  stats-empty: "<#ff5555>No players online."
+  stats-line: "<#aaaaaa>- <#55ffff>%brand%<#ffffff>: %count% <#888888>%bar% <#55ff55>%percent%%"
+
+  #List
+  list-empty: "<#ff5555>No players using <#ffffff>%brand%<#ff5555>."
+  list-result: "<#aaaaaa>Players using <#55ffff>%brand% <#888888>(<#55ff55>%count%<#888888>)<#aaaaaa>: <#ffffff>%players%"
+
+  #History
+  history-header: "<#aaaaaa>History of <#55ffff>%player%<#aaaaaa>:"
+  history-line: "<#888888>%date% <#aaaaaa>- <#55ffff>%brand% <#888888>(Bedrock: %is_bedrock%)"
+  history-empty: "<#ff5555>No history for this player."
+  history-disabled: "<#ff5555>History is disabled."
+
+  #Mods
+  mods-result: "<#aaaaaa>Mods/channels of <#55ffff>%player% <#888888>(<#55ff55>%count%<#888888>)<#aaaaaa>: <#ffffff>%mods%"
+  mods-empty: "<#ff5555>No mods detected for <#ffffff>%player%<#ff5555>."
+
+  #Alerts
+  alert-ingame-change: "<#ff5555>[Alert] <#ffffff>%player% changed client in-game! <#888888>(<#aaaaaa>%old% <#888888>-> <#55ffff>%new%<#888888>)"
+  alert-login-change: "<#ffaa00>[Info] <#ffffff>%player% changed client since last login <#888888>(<#aaaaaa>%old% <#888888>-> <#55ffff>%new%<#888888>)"
+  alert-blacklist: "<#ff5555>[Blacklist Alert] <#ffffff>%player% is using a forbidden client: <#ffff55>%brand%"
+  blacklist-default-kick: "<red>Unauthorized client!"
+
+  #Dump
+  dump-generating: "<#ffff55>Generating dump report..."
+  dump-success: "<#55ff55>Dump generated: <#55ffff>%url%"
+  dump-error: "<#ff5555>Error while generating dump: %error%"
+
+  #Webhooks (raw Discord text)
+  webhook-message: "🔔 **%player%** joined with **%brand%** (Bedrock: %is_bedrock%)"
+  webhook-change: "⚠️ **%player%** changed client: **%old%** → **%new%**"
+
+  #Help
+  help:
+    - "<#55ffff>--- ClientDetectorExtra ---"
+    - "<#ffffff>/%label% info <player> <#aaaaaa>- Show a player's client"
+    - "<#ffffff>/%label% list <client> <#aaaaaa>- List players using a client"
+    - "<#ffffff>/%label% mods <player> <#aaaaaa>- Detected mods of a player"
+    - "<#ffffff>/%label% history <player> <#aaaaaa>- Client history"
+    - "<#ffffff>/%label% gui <#aaaaaa>- Open the clients menu"
+    - "<#ffffff>/%label% stats <#aaaaaa>- Show percentages"
+    - "<#ffffff>/%label% dump <#aaaaaa>- Generate a Hastebin stats link"
+    - "<#ffffff>/%label% reload <#aaaaaa>- Reload the config"

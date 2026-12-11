@@ -52,12 +52,12 @@ public class HastebinUtils {
                 String url = getPasteUrl(conn);
 
                 ClientDetectorExtra.getServerImplementation().global().run(() ->
-                        sender.sendMessage(ClientDetectorExtra.getInstance().getPrefix() + "§aDump généré avec succès : §b" + url)
+                        sender.sendMessage(ClientDetectorExtra.getInstance().getMessage("dump-success").replace("%url%", url))
                 );
 
             } catch (Exception e) {
                 ClientDetectorExtra.getServerImplementation().global().run(() ->
-                        sender.sendMessage(ClientDetectorExtra.getInstance().getPrefix() + "§cErreur lors de la génération du dump : " + e.getMessage())
+                        sender.sendMessage(ClientDetectorExtra.getInstance().getMessage("dump-error").replace("%error%", String.valueOf(e.getMessage())))
                 );
             }
         });
