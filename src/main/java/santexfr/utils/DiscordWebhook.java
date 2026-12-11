@@ -1,27 +1,86 @@
 package santexfr.utils;
 
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 import santexfr.ClientDetectorExtra;
+
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 
-public class DiscordWebhook {
-    public static void send(String urlString, String content) {
-        if(urlString == null || urlString.isEmpty()) return;
-        ClientDetectorExtra.getServerImplementation().async().runNow(() -> {
-            try {
-                HttpURLConnection connection = (HttpURLConnection) java.net.URI.create(urlString).toURL().openConnection();
+public class DiscordWebhook{
+    /** Message texte simple. */
+    public static void send(String urlString,String content){
+        post(urlString,"{\"content\":\""+escape(content)+"\"}");
+    }
+
+    /**
+     * Message en embed : titre, couleur, avatar du joueur et champs (nom -> valeur, affichés en ligne).
+     * @param avatarPlayer pseudo du joueur pour la miniature, ou null
+     */
+    public static void sendEmbed(String urlString,@NotNull String title,int color,@Nullable String avatarPlayer,@NotNull Map<String,String> fields){
+        final StringBuilder json=new StringBuilder("{\"embeds\":[{\"title\":\"").append(escape(title)).append("\",\"color\":").append(color);
+        if(avatarPlayer!=null){
+            final String avatarUrl=ClientDetectorExtra.getInstance().getConfig().getString("webhooks.embed.avatar-url","https://mc-heads.net/avatar/%player%/64");
+            if(!avatarUrl.isEmpty())json.append(",\"thumbnail\":{\"url\":\"").append(escape(avatarUrl.replace("%player%",avatarPlayer))).append("\"}");
+        }
+        json.append(",\"fields\":[");
+        boolean first=true;
+        for(final Map.Entry<String,String> f:fields.entrySet()){
+            if(!first)json.append(',');
+            first=false;
+            json.append("{\"name\":\"").append(escape(f.getKey())).append("\",\"value\":\"").append(escape(f.getValue())).append("\",\"inline\":true}");
+        }
+        json.append("],\"footer\":{\"text\":\"ClientDetectorExtra\"},\"timestamp\":\"").append(java.time.Instant.now()).append("\"}]}");
+        post(urlString,json.toString());
+    }
+
+    /** Convertit une couleur "#RRGGBB" en entier, avec une valeur par défaut. */
+    public static int color(@Nullable String hex,int def){
+        try{
+            return hex==null?def:Integer.parseInt(hex.replace("#",""),16);
+        }catch(NumberFormatException e){
+            return def;
+        }
+    }
+
+    private static @NotNull String escape(@NotNull String s){
+        final StringBuilder sb=new StringBuilder();
+        for(final char c:s.toCharArray()){
+            switch(c){
+                case '"'->sb.append("\\\"");
+                case '\\'->sb.append("\\\\");
+                case '\n'->sb.append("\\n");
+                case '\r'->{}
+                case '\t'->sb.append("\\t");
+                default->{
+                    if(c<0x20)sb.append(String.format("\\u%04x",(int)c));
+                    else sb.append(c);
+                }
+            }
+        }
+        return sb.toString();
+    }
+
+    private static void post(String urlString,String json){
+        if(urlString==null||urlString.isEmpty())return;
+        ClientDetectorExtra.getServerImplementation().async().runNow(()->{
+            try{
+                final HttpURLConnection connection=(HttpURLConnection)java.net.URI.create(urlString).toURL().openConnection();
                 connection.setRequestMethod("POST");
-                connection.setRequestProperty("Content-Type", "application/json");
-                connection.setRequestProperty("User-Agent", "ClientDetectorExtra");
+                connection.setRequestProperty("Content-Type","application/json");
+                connection.setRequestProperty("User-Agent","ClientDetectorExtra");
+                connection.setConnectTimeout(5000);
+                connection.setReadTimeout(5000);
                 connection.setDoOutput(true);
-
-                String json = "{\"content\": \"" + content.replace("\"", "\\\"") + "\"}";
-                try(OutputStream os = connection.getOutputStream()) {
+                try(OutputStream os=connection.getOutputStream()){
                     os.write(json.getBytes(StandardCharsets.UTF_8));
                 }
                 connection.getInputStream().close();
-            } catch (Exception ignored) { }
+            }catch(Exception e){
+                ClientDetectorExtra.getInstance().getLogger().warning("Discord webhook error: "+e.getMessage());
+            }
         });
     }
 }
