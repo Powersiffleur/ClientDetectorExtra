@@ -69,6 +69,22 @@ public class ClientCommand implements CommandExecutor{
             return true;
         }
 
+        if(args.length>1&&args[0].equalsIgnoreCase("list")){
+            final String query=String.join(" ",java.util.Arrays.copyOfRange(args,1,args.length)).toLowerCase();
+            final java.util.List<String> names=new java.util.ArrayList<>();
+            for(Player p:Bukkit.getOnlinePlayers()){
+                final String brand=ClientDetectorExtra.getApi().getClientBrand(p);
+                final boolean bedrock=ClientDetectorExtra.getApi().isBedrock(p);
+                if(brand.toLowerCase().contains(query) || bedrock && query.equals("bedrock"))names.add(p.getName());
+            }
+            if(names.isEmpty()){
+                s.sendMessage(instance.getPrefix()+"§cAucun joueur avec le client §f"+query+"§c.");
+            } else {
+                s.sendMessage(instance.getPrefix()+"§7Joueurs avec §b"+query+" §8(§a"+names.size()+"§8)§7: §f"+String.join("§7, §f",names));
+            }
+            return true;
+        }
+
         if(args.length > 0 && args[0].equalsIgnoreCase("dump")) {
             s.sendMessage(instance.getPrefix() + "§eGénération du rapport de dump en cours...");
             santexfr.utils.HastebinUtils.uploadDump(s);
@@ -77,6 +93,7 @@ public class ClientCommand implements CommandExecutor{
 
         s.sendMessage("§b--- ClientDetectorExtra ---");
         s.sendMessage("§f/"+label+" info <joueur> §7- Voir le client d'un joueur");
+        s.sendMessage("§f/"+label+" list <client> §7- Liste les joueurs d'un client");
         s.sendMessage("§f/"+label+" reload §7- Recharge la config");
         s.sendMessage("§f/"+label+" gui §7- Ouvre le menu des clients");
         s.sendMessage("§f/"+label+" stats §7- Affiche les pourcentages");
