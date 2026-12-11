@@ -14,6 +14,10 @@ messages:
   gui-action-teleport: "<#55ff55>➤ Teleport"
   gui-action-kick: "<#ff5555>✖ Kick"
   gui-action-uuid: "<#ffff55>✎ Copy UUID"
+  gui-action-mods: "<#55ffff>✦ Mods"
+  gui-action-history: "<#ffaa00>⌚ History"
+  gui-mods-title: "<#888888>✦ Mods: <#55ffff>%player%"
+  gui-history-title: "<#888888>⌚ History: <#55ffff>%player%"
   gui-client-lore:
     - "<#aaaaaa>Click to see players."
     - ""
@@ -38,6 +42,10 @@ messages:
   #Stats
   stats-header: "<#888888>[<#55ffff>Global Statistics<#888888>]"
   stats-empty: "<#ff5555>No players online."
+  stats-header-period: "<#888888>[<#55ffff>Statistics over %period%<#888888>]"
+  stats-bad-duration: "<#ff5555>Invalid duration. Examples: 30m, 24h, 7d, 2w"
+  alerts-on: "<#55ff55>Alerts enabled."
+  alerts-off: "<#ff5555>Alerts disabled. Run the command again to enable them."
   stats-line: "<#aaaaaa>- <#55ffff>%brand%<#ffffff>: %count% <#888888>%bar% <#55ff55>%percent%%"
 
   #List
@@ -59,6 +67,8 @@ messages:
   alert-login-change: "<#ffaa00>[Info] <#ffffff>%player% changed client since last login <#888888>(<#aaaaaa>%old% <#888888>-> <#55ffff>%new%<#888888>)"
   alert-blacklist: "<#ff5555>[Blacklist Alert] <#ffffff>%player% is using a forbidden client: <#ffff55>%brand%"
   blacklist-default-kick: "<red>Unauthorized client!"
+  alert-whitelist: "<#ff5555>[Whitelist Alert] <#ffffff>%player% is using a non-allowed client: <#ffff55>%brand%"
+  alert-blacklist-mod: "<#ff5555>[Blacklist Alert] <#ffffff>%player% is using a forbidden mod: <#ffff55>%brand%"
 
   #Dump
   dump-generating: "<#ffff55>Generating dump report..."
@@ -68,6 +78,15 @@ messages:
   #Webhooks (raw Discord text)
   webhook-message: "🔔 **%player%** joined with **%brand%** (Bedrock: %is_bedrock%)"
   webhook-change: "⚠️ **%player%** changed client: **%old%** → **%new%**"
+  webhook-blacklist: "⛔ **%player%** triggered the blacklist: **%brand%**"
+  webhook-embed-join-title: "🔔 %player% joined"
+  webhook-embed-change-title: "⚠️ %player% changed client"
+  webhook-embed-blacklist-title: "⛔ %player% triggered the blacklist"
+  webhook-field-player: "Player"
+  webhook-field-client: "Client"
+  webhook-field-bedrock: "Bedrock"
+  webhook-field-old: "Old client"
+  webhook-field-new: "New client"
 
   #Help
   help:
@@ -77,7 +96,8 @@ messages:
     - "<#ffffff>/%label% mods <player> <#aaaaaa>- Detected mods of a player"
     - "<#ffffff>/%label% history <player> <#aaaaaa>- Client history"
     - "<#ffffff>/%label% gui <#aaaaaa>- Open the clients menu"
-    - "<#ffffff>/%label% stats <#aaaaaa>- Show percentages"
+    - "<#ffffff>/%label% stats [duration] <#aaaaaa>- Percentages (e.g. stats 7d)"
+    - "<#ffffff>/%label% alerts <#aaaaaa>- Toggle your alerts"
     - "<#ffffff>/%label% dump <#aaaaaa>- Generate a Hastebin stats link"
     - "<#ffffff>/%label% reload <#aaaaaa>- Reload the config"
 

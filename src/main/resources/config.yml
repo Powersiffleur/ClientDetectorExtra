@@ -10,6 +10,15 @@ language: fr
 # Historique des clients (SQLite) + alerte quand un joueur change de client entre deux connexions
 history:
   enabled: true
+  # sqlite (fichier local) ou mysql (partagé entre plusieurs serveurs)
+  storage: sqlite
+  mysql:
+    host: "localhost"
+    port: 3306
+    database: "minecraft"
+    username: "root"
+    password: ""
+    ssl: false
   alert-on-change: true
   max-entries-shown: 10
 
@@ -31,15 +40,35 @@ webhooks:
     - "forge"
     - "fabric"
   alert-client-change: true # Alerte Discord quand un joueur change de client
+  alert-blacklist: true # Alerte Discord quand la blacklist se déclenche (action NOTIFY)
+  embed:
+    enabled: true # Messages en embed (couleurs, avatar, champs) au lieu de texte brut
+    avatar-url: "https://mc-heads.net/avatar/%player%/64" # Laisse vide pour ne pas afficher d'avatar
+    colors:
+      join: "#55FFFF"
+      change: "#FFAA00"
+      blacklist: "#FF5555"
 
 blacklist:
   enabled: true
+  # blacklist : les clients de "restricted-brands" sont sanctionnés
+  # whitelist : seuls les clients de "allowed-brands" sont autorisés
+  mode: blacklist
+  allowed-brands:
+    - "vanilla"
+    - "fabric"
+    - "forge"
+    - "lunarclient"
   # Mots-clés déclencheurs (insensible à la casse)
   restricted-brands:
     - "meteor"
     - "wurst"
     - "cheat"
-  # Actions déclenchées si un mot-clé correspond.
+  # Mods interdits (détectés via les canaux du client), quel que soit le mode
+  restricted-mods:
+    - "wurst"
+    - "meteor"
+  # Actions déclenchées si un client ou un mod est sanctionné.
   # Types disponibles : KICK, BAN, COMMAND, NOTIFY
   actions:
     - "NOTIFY" # Alerte les administrateurs en jeu

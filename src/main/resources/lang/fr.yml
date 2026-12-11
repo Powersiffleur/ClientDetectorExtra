@@ -14,6 +14,10 @@ messages:
   gui-action-teleport: "<#55ff55>➤ Se téléporter"
   gui-action-kick: "<#ff5555>✖ Expulser"
   gui-action-uuid: "<#ffff55>✎ Copier l'UUID"
+  gui-action-mods: "<#55ffff>✦ Mods"
+  gui-action-history: "<#ffaa00>⌚ Historique"
+  gui-mods-title: "<#888888>✦ Mods: <#55ffff>%player%"
+  gui-history-title: "<#888888>⌚ Historique: <#55ffff>%player%"
   gui-client-lore:
     - "<#aaaaaa>Cliquez pour voir les joueurs."
     - ""
@@ -38,6 +42,10 @@ messages:
   #Stats
   stats-header: "<#888888>[<#55ffff>Statistiques Globales<#888888>]"
   stats-empty: "<#ff5555>Aucun joueur en ligne."
+  stats-header-period: "<#888888>[<#55ffff>Statistiques sur %period%<#888888>]"
+  stats-bad-duration: "<#ff5555>Durée invalide. Exemples : 30m, 24h, 7d, 2w"
+  alerts-on: "<#55ff55>Alertes activées."
+  alerts-off: "<#ff5555>Alertes désactivées. Refais la commande pour les réactiver."
   stats-line: "<#aaaaaa>- <#55ffff>%brand%<#ffffff>: %count% <#888888>%bar% <#55ff55>%percent%%"
 
   #List
@@ -59,6 +67,8 @@ messages:
   alert-login-change: "<#ffaa00>[Info] <#ffffff>%player% a changé de client depuis sa dernière connexion <#888888>(<#aaaaaa>%old% <#888888>-> <#55ffff>%new%<#888888>)"
   alert-blacklist: "<#ff5555>[Alerte Blacklist] <#ffffff>%player% utilise un client interdit : <#ffff55>%brand%"
   blacklist-default-kick: "<red>Client non autorisé !"
+  alert-whitelist: "<#ff5555>[Alerte Whitelist] <#ffffff>%player% utilise un client non autorisé : <#ffff55>%brand%"
+  alert-blacklist-mod: "<#ff5555>[Alerte Blacklist] <#ffffff>%player% utilise un mod interdit : <#ffff55>%brand%"
 
   #Dump
   dump-generating: "<#ffff55>Génération du rapport de dump en cours..."
@@ -68,6 +78,15 @@ messages:
   #Webhooks (texte brut Discord)
   webhook-message: "🔔 **%player%** a rejoint avec **%brand%** (Bedrock: %is_bedrock%)"
   webhook-change: "⚠️ **%player%** a changé de client : **%old%** → **%new%**"
+  webhook-blacklist: "⛔ **%player%** a déclenché la blacklist : **%brand%**"
+  webhook-embed-join-title: "🔔 %player% s'est connecté"
+  webhook-embed-change-title: "⚠️ %player% a changé de client"
+  webhook-embed-blacklist-title: "⛔ %player% a déclenché la blacklist"
+  webhook-field-player: "Joueur"
+  webhook-field-client: "Client"
+  webhook-field-bedrock: "Bedrock"
+  webhook-field-old: "Ancien client"
+  webhook-field-new: "Nouveau client"
 
   #Aide
   help:
@@ -77,7 +96,8 @@ messages:
     - "<#ffffff>/%label% mods <joueur> <#aaaaaa>- Mods détectés d'un joueur"
     - "<#ffffff>/%label% history <joueur> <#aaaaaa>- Historique des clients"
     - "<#ffffff>/%label% gui <#aaaaaa>- Ouvre le menu des clients"
-    - "<#ffffff>/%label% stats <#aaaaaa>- Affiche les pourcentages"
+    - "<#ffffff>/%label% stats [durée] <#aaaaaa>- Pourcentages (ex : stats 7d)"
+    - "<#ffffff>/%label% alerts <#aaaaaa>- Active/désactive tes alertes"
     - "<#ffffff>/%label% dump <#aaaaaa>- Génère un lien Hastebin des statistiques"
     - "<#ffffff>/%label% reload <#aaaaaa>- Recharge la config"
 
