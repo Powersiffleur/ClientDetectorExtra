@@ -13,26 +13,50 @@ public class Updater{
     public static final@NotNull String USER="SanTexFR";
     public static final@NotNull String REPO="ClientDetectorExtra";
 
-    //METHODS (STATICSà
+    private static volatile String latestAvailable=null;
+    private static boolean started=false;
+
+    //METHODS (STATICS)
+    /** Vérifie maintenant puis toutes les 6 heures. */
     public static void checkForUpdates(){
-        ClientDetectorExtra.getServerImplementation().async().runNow(()->{
-            try{
-                final String latestTag=getLatestTag();
-                final String currentVersion=ClientDetectorExtra.getInstance().getPluginMeta().getVersion();
-                if (isNewerVersion(latestTag,currentVersion)){
-                    ClientDetectorExtra.getServerImplementation().global().run(()->{
-                        ClientDetectorExtra.getInstance().getLogger().warning("=================================================");
-                        ClientDetectorExtra.getInstance().getLogger().warning(" Une nouvelle version de ClientDetectorExtra\n est disponible !");
-                        ClientDetectorExtra.getInstance().getLogger().warning(" Version installée: v"+currentVersion);
-                        ClientDetectorExtra.getInstance().getLogger().warning(" Nouvelle version: "+latestTag);
-                        ClientDetectorExtra.getInstance().getLogger().warning(" Téléchargement: https://github.com/"+USER+"/"+REPO+"/releases/latest");
-                        ClientDetectorExtra.getInstance().getLogger().warning("=================================================");
-                    });
-                }
-            }catch(Exception e){
-                ClientDetectorExtra.getInstance().getLogger().warning("Impossible de vérifier les mises à jour: "+e.getMessage());
-            }
-        });
+        if(started)return;
+        started=true;
+        ClientDetectorExtra.getServerImplementation().async().runAtFixedRate(Updater::check,0L,20L*60*60*6);
+    }
+
+    private static void check(){
+        final ClientDetectorExtra inst=ClientDetectorExtra.getInstance();
+        try{
+            final String latestTag=getLatestTag();
+            final String currentVersion=inst.getPluginMeta().getVersion();
+            if(!isNewerVersion(latestTag,currentVersion)||latestTag.equals(latestAvailable))return;
+            latestAvailable=latestTag;
+            for(final String line:inst.getMessageList("update-console"))
+                inst.getLogger().warning(org.bukkit.ChatColor.stripColor(fill(line,currentVersion,latestTag)));
+            ClientDetectorExtra.getServerImplementation().global().run(()->{
+                for(final org.bukkit.entity.Player p:org.bukkit.Bukkit.getOnlinePlayers())notify(p);
+            });
+        }catch(Exception e){
+            inst.getLogger().warning("Update check failed: "+e.getMessage());
+        }
+    }
+
+    /** Prévient un admin si une mise à jour est disponible. */
+    public static void notify(@NotNull org.bukkit.entity.Player p){
+        final ClientDetectorExtra inst=ClientDetectorExtra.getInstance();
+        if(latestAvailable==null||!p.hasPermission(inst.getAdminPermission()))return;
+        p.sendMessage(inst.getComponent("update-ingame",java.util.Map.of(
+                "%current%",inst.getPluginMeta().getVersion(),
+                "%latest%",latestAvailable,
+                "%url%",releaseUrl())));
+    }
+
+    private static @NotNull String releaseUrl(){
+        return "https://github.com/"+USER+"/"+REPO+"/releases/latest";
+    }
+
+    private static @NotNull String fill(@NotNull String line,@NotNull String current,@NotNull String latest){
+        return line.replace("%current%",current).replace("%latest%",latest).replace("%url%",releaseUrl());
     }
 
     public static@NotNull String getLatestTag()throws Exception{
@@ -40,15 +64,19 @@ public class Updater{
         final HttpURLConnection connection=(HttpURLConnection)url.openConnection();
         connection.setRequestProperty("Accept","application/vnd.github+json");
         connection.setRequestProperty("User-Agent",REPO+"-UpdateChecker");
+        connection.setConnectTimeout(5000);
+        connection.setReadTimeout(5000);
 
-        final BufferedReader reader=new BufferedReader(new InputStreamReader(connection.getInputStream()));
+        final BufferedReader reader=new BufferedReader(new InputStreamReader(connection.getInputStream(),java.nio.charset.StandardCharsets.UTF_8));
         final StringBuilder json=new StringBuilder();
         String line;
         while((line=reader.readLine())!=null){
             json.append(line);
         }reader.close();
 
-        return json.toString().split("\"tag_name\":\"")[1].split("\"")[0];
+        final java.util.regex.Matcher m=java.util.regex.Pattern.compile("\"tag_name\"\\s*:\\s*\"([^\"]+)\"").matcher(json);
+        if(!m.find())throw new IllegalStateException("tag_name not found");
+        return m.group(1);
     }
     public static boolean isNewerVersion(@NotNull String latest, @NotNull String current) {
         try {

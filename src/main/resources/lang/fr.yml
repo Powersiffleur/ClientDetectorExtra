@@ -80,3 +80,13 @@ messages:
     - "<#ffffff>/%label% stats <#aaaaaa>- Affiche les pourcentages"
     - "<#ffffff>/%label% dump <#aaaaaa>- Génère un lien Hastebin des statistiques"
     - "<#ffffff>/%label% reload <#aaaaaa>- Recharge la config"
+
+  #Updater
+  update-console:
+    - "================================================="
+    - "Une nouvelle version de ClientDetectorExtra est disponible !"
+    - "Version installée : v%current%"
+    - "Nouvelle version : %latest%"
+    - "Téléchargement : %url%"
+    - "================================================="
+  update-ingame: "<#ffff55>Nouvelle version disponible : <#55ff55>%latest% <#888888>(actuelle : v%current%) <#55ffff><click:open_url:'%url%'><hover:show_text:'Ouvrir la page GitHub'><u>[Télécharger]</u></hover></click>"

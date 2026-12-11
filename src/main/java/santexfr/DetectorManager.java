@@ -47,6 +47,7 @@ public class DetectorManager implements Listener{
     public void onJoin(PlayerJoinEvent e) {
         final ClientDetectorExtra instance = ClientDetectorExtra.getInstance();
         final Player p = e.getPlayer();
+        ClientDetectorExtra.getServerImplementation().entity(p).runDelayed(() -> Updater.notify(p), 40L);
 
         ClientDetectorExtra.getServerImplementation().entity(p).runDelayed(() -> {
             if (!p.isOnline()) return;
