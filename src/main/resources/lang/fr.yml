@@ -83,6 +83,7 @@ messages:
   alert-blacklist-mod: "<#ff5555>[Alerte Blacklist] <#ffffff>%player% utilise un mod interdit : <#ffff55>%brand%"
   alert-observe: "<#aaaaaa>[Observation] "
   alert-strike: " <#888888>(infraction n°%strike%)"
+  alert-repeat: "<#ff5555>[Récidive] <#ffffff>%player% a été kick %kicks% fois en %minutes% min, sanction renforcée."
   grace-title: "<#ff5555>Client non autorisé"
   grace-subtitle: "<#ffffff>Déconnexion dans <#ff5555>%seconds%<#ffffff> secondes"
 

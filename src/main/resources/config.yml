@@ -2,6 +2,8 @@ check-for-update: true
 notify-console: true
 notify-admin: true
 permission: "clientdetector.admin"
+# Logs détaillés dans la console (brand reçu, canaux, actions...). À activer pour signaler un bug.
+debug: false
 
 # Langue des messages : fr ou en (fichiers dans plugins/ClientDetectorExtra/lang/)
 # Une ancienne section "messages:" ici reste prise en compte et surcharge le fichier de langue.
@@ -19,6 +21,7 @@ history:
     username: "root"
     password: ""
     ssl: false
+    pool-size: 5 # Connexions MySQL simultanées (HikariCP)
   alert-on-change: true
   max-entries-shown: 10
   # Supprime au démarrage l'historique plus vieux que X jours (0 = jamais)
@@ -75,6 +78,24 @@ blacklist:
   observe-only: false
   # Secondes affichées à l'écran du joueur avant un KICK ou un BAN (0 = immédiat)
   kick-delay-seconds: 5
+  # Commande utilisée par l'action BAN
+  ban:
+    # auto (LiteBans > AdvancedBan > vanilla), litebans, advancedban, vanilla ou custom
+    plugin: auto
+    # Durée par défaut (ex : 7d, 12h). Vide = permanent. Le /ban vanilla ne gère pas la durée.
+    # Une action peut avoir sa propre durée : "BAN:7d:raison"
+    duration: ""
+    # Utilisées seulement avec plugin: custom
+    custom-command: "ban %player% %reason%"
+    custom-temp-command: "tempban %player% %duration% %reason%"
+  # Sanction automatique si un joueur se fait kick X fois en Y minutes (il se reconnecte en boucle)
+  repeat-offender:
+    enabled: true
+    kicks: 3
+    within-minutes: 10
+    actions:
+      - "NOTIFY"
+      - "BAN:1d:Reconnexions répétées avec un client non autorisé"
   allowed-brands:
     - "vanilla"
     - "fabric"
