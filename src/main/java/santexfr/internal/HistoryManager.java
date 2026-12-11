@@ -13,7 +13,12 @@ import java.util.*;
 /** Historique des clients en SQLite ou MySQL. Toutes les méthodes sont bloquantes : à appeler en async. */
 public class HistoryManager{
     private final ClientDetectorExtra plugin;
+    private static final int BATCH_SIZE=50;
     private Connection connection;
+    private com.zaxxer.hikari.HikariDataSource pool;
+    private final java.util.concurrent.locks.ReentrantLock sqliteLock=new java.util.concurrent.locks.ReentrantLock();
+    private final java.util.concurrent.ConcurrentLinkedQueue<Object[]> pending=new java.util.concurrent.ConcurrentLinkedQueue<>();
+    private final Map<UUID,String> lastBrand=new java.util.concurrent.ConcurrentHashMap<>();
     private boolean mysql;
     private String url,user,password;
 
@@ -31,13 +36,21 @@ public class HistoryManager{
                         +"?useSSL="+c.getBoolean("ssl",false)+"&autoReconnect=true&characterEncoding=utf8";
                 user=c.getString("username","root");
                 password=c.getString("password","");
+                final com.zaxxer.hikari.HikariConfig hc=new com.zaxxer.hikari.HikariConfig();
+                hc.setJdbcUrl(url);
+                hc.setUsername(user);
+                hc.setPassword(password);
+                hc.setPoolName("ClientDetectorExtra");
+                hc.setMaximumPoolSize(Math.max(1,c.getInt("pool-size",5)));
+                hc.setMinimumIdle(1);
+                hc.setConnectionTimeout(5000);
+                pool=new com.zaxxer.hikari.HikariDataSource(hc);
             }else{
                 Class.forName("org.sqlite.JDBC");
                 plugin.getDataFolder().mkdirs();
                 url="jdbc:sqlite:"+new File(plugin.getDataFolder(),"history.db").getAbsolutePath();
             }
-            final Connection con=connection();
-            try(Statement st=con.createStatement()){
+            try(Handle h=open();Statement st=h.c.createStatement()){
                 if(mysql){
                     st.executeUpdate("CREATE TABLE IF NOT EXISTS cde_history (uuid VARCHAR(36) NOT NULL, name VARCHAR(16) NOT NULL, brand VARCHAR(255) NOT NULL, bedrock TINYINT NOT NULL, time BIGINT NOT NULL, INDEX idx_uuid (uuid), INDEX idx_name (name), INDEX idx_time (time))");
                     st.executeUpdate("CREATE TABLE IF NOT EXISTS cde_violations (uuid VARCHAR(36) NOT NULL, reason VARCHAR(255) NOT NULL, time BIGINT NOT NULL, INDEX idx_v_uuid (uuid))");
@@ -62,41 +75,85 @@ public class HistoryManager{
         return mysql?"cde_history":"history";
     }
 
-    private @NotNull Connection connection()throws SQLException{
-        if(connection==null||connection.isClosed()||(mysql&&!connection.isValid(2))){
-            connection=mysql?DriverManager.getConnection(url,user,password):DriverManager.getConnection(url);
+    /** Connexion empruntée : rendue au pool (MySQL) ou libère le verrou (SQLite, connexion unique) à la fermeture. */
+    private final class Handle implements AutoCloseable{
+        final Connection c;
+
+        Handle()throws SQLException{
+            if(mysql){
+                c=pool.getConnection();
+            }else{
+                sqliteLock.lock();
+                try{
+                    if(connection==null||connection.isClosed())connection=DriverManager.getConnection(url);
+                    c=connection;
+                }catch(SQLException e){
+                    sqliteLock.unlock();
+                    throw e;
+                }
+            }
         }
-        return connection;
+
+        @Override
+        public void close()throws SQLException{
+            if(mysql)c.close();
+            else sqliteLock.unlock();
+        }
     }
 
-    /** Enregistre une connexion et renvoie le client de la connexion précédente (ou null). */
-    public synchronized @Nullable String record(@NotNull UUID uuid,@NotNull String name,@NotNull String brand,boolean bedrock){
-        String previous=null;
-        try{
-            final Connection con=connection();
-            try(PreparedStatement ps=con.prepareStatement("SELECT brand FROM "+table()+" WHERE uuid=? ORDER BY time DESC LIMIT 1")){
+    private @NotNull Handle open()throws SQLException{
+        return new Handle();
+    }
+
+    /** Écrit les connexions en attente en une seule requête groupée. */
+    public void flush(){
+        if(pending.isEmpty())return;
+        final List<Object[]> batch=new ArrayList<>();
+        Object[] row;
+        while((row=pending.poll())!=null)batch.add(row);
+        try(Handle h=open();PreparedStatement ps=h.c.prepareStatement("INSERT INTO "+table()+"(uuid,name,brand,bedrock,time) VALUES(?,?,?,?,?)")){
+            for(final Object[] r:batch){
+                ps.setString(1,(String)r[0]);
+                ps.setString(2,(String)r[1]);
+                ps.setString(3,(String)r[2]);
+                ps.setInt(4,(Integer)r[3]);
+                ps.setLong(5,(Long)r[4]);
+                ps.addBatch();
+            }
+            ps.executeBatch();
+            plugin.debug("Historique : "+batch.size()+" connexion(s) écrite(s).");
+        }catch(SQLException e){
+            plugin.getLogger().warning("Erreur historique (flush) : "+e.getMessage());
+        }
+    }
+
+    /**
+     * Met une connexion en file (écrite par lots) et renvoie le client de la connexion précédente (ou null).
+     * Le dernier client de chaque joueur est gardé en mémoire pour éviter une requête à chaque connexion.
+     */
+    public @Nullable String record(@NotNull UUID uuid,@NotNull String name,@NotNull String brand,boolean bedrock){
+        String previous=lastBrand.get(uuid);
+        if(previous==null){
+            try(Handle h=open();PreparedStatement ps=h.c.prepareStatement("SELECT brand FROM "+table()+" WHERE uuid=? ORDER BY time DESC LIMIT 1")){
                 ps.setString(1,uuid.toString());
                 try(ResultSet rs=ps.executeQuery()){
                     if(rs.next())previous=rs.getString(1);
                 }
+            }catch(SQLException e){
+                plugin.getLogger().warning("Erreur historique (record) : "+e.getMessage());
             }
-            try(PreparedStatement ps=con.prepareStatement("INSERT INTO "+table()+"(uuid,name,brand,bedrock,time) VALUES(?,?,?,?,?)")){
-                ps.setString(1,uuid.toString());
-                ps.setString(2,name.toLowerCase());
-                ps.setString(3,brand.length()>255?brand.substring(0,255):brand);
-                ps.setInt(4,bedrock?1:0);
-                ps.setLong(5,System.currentTimeMillis());
-                ps.executeUpdate();
-            }
-        }catch(SQLException e){
-            plugin.getLogger().warning("Erreur historique (record) : "+e.getMessage());
         }
+        final String stored=brand.length()>255?brand.substring(0,255):brand;
+        lastBrand.put(uuid,stored);
+        pending.add(new Object[]{uuid.toString(),name.toLowerCase(),stored,bedrock?1:0,System.currentTimeMillis()});
+        if(pending.size()>=BATCH_SIZE)flush();
         return previous;
     }
 
-    public synchronized @NotNull List<HistoryEntry> getHistory(@NotNull String name,int limit){
+    public @NotNull List<HistoryEntry> getHistory(@NotNull String name,int limit){
+        flush();
         final List<HistoryEntry> list=new ArrayList<>();
-        try(PreparedStatement ps=connection().prepareStatement("SELECT brand,bedrock,time FROM "+table()+" WHERE name=? ORDER BY time DESC LIMIT ?")){
+        try(Handle h=open();PreparedStatement ps=h.c.prepareStatement("SELECT brand,bedrock,time FROM "+table()+" WHERE name=? ORDER BY time DESC LIMIT ?")){
             ps.setString(1,name.toLowerCase());
             ps.setInt(2,limit);
             try(ResultSet rs=ps.executeQuery()){
@@ -109,9 +166,10 @@ public class HistoryManager{
     }
 
     /** Nombre de joueurs uniques par client depuis une date (millisecondes). */
-    public synchronized @NotNull Map<String,Integer> getStatsSince(long since){
+    public @NotNull Map<String,Integer> getStatsSince(long since){
+        flush();
         final Map<String,Integer> map=new LinkedHashMap<>();
-        try(PreparedStatement ps=connection().prepareStatement("SELECT brand,COUNT(DISTINCT uuid) FROM "+table()+" WHERE time>=? GROUP BY brand")){
+        try(Handle h=open();PreparedStatement ps=h.c.prepareStatement("SELECT brand,COUNT(DISTINCT uuid) FROM "+table()+" WHERE time>=? GROUP BY brand")){
             ps.setLong(1,since);
             try(ResultSet rs=ps.executeQuery()){
                 while(rs.next())map.put(rs.getString(1),rs.getInt(2));
@@ -123,8 +181,9 @@ public class HistoryManager{
     }
 
     /** Nombre de joueurs uniques depuis une date (millisecondes). */
-    public synchronized int getUniquePlayersSince(long since){
-        try(PreparedStatement ps=connection().prepareStatement("SELECT COUNT(DISTINCT uuid) FROM "+table()+" WHERE time>=?")){
+    public int getUniquePlayersSince(long since){
+        flush();
+        try(Handle h=open();PreparedStatement ps=h.c.prepareStatement("SELECT COUNT(DISTINCT uuid) FROM "+table()+" WHERE time>=?")){
             ps.setLong(1,since);
             try(ResultSet rs=ps.executeQuery()){
                 if(rs.next())return rs.getInt(1);
@@ -143,11 +202,12 @@ public class HistoryManager{
     public record Lookup(int joins,long firstSeen,long lastSeen,@NotNull String lastBrand,boolean lastBedrock,@NotNull Map<String,Integer> brands,int violations){}
 
     /** Supprime l'historique (et les infractions) plus ancien qu'une date. Renvoie le nombre de lignes supprimées. */
-    public synchronized int purge(long before){
+    public int purge(long before){
         int removed=0;
-        try{
+        flush();
+        try(Handle h=open()){
             for(final String t:new String[]{table(),violationsTable()}){
-                try(PreparedStatement ps=connection().prepareStatement("DELETE FROM "+t+" WHERE time<?")){
+                try(PreparedStatement ps=h.c.prepareStatement("DELETE FROM "+t+" WHERE time<?")){
                     ps.setLong(1,before);
                     removed+=ps.executeUpdate();
                 }
@@ -159,9 +219,10 @@ public class HistoryManager{
     }
 
     /** Enregistre une infraction et renvoie le nombre d'infractions du joueur depuis "since" (celle-ci comprise). */
-    public synchronized int addViolation(@NotNull UUID uuid,@NotNull String reason,long since){
-        try{
-            final Connection con=connection();
+    public int addViolation(@NotNull UUID uuid,@NotNull String reason,long since){
+        flush();
+        try(Handle h=open()){
+            final Connection con=h.c;
             try(PreparedStatement ps=con.prepareStatement("INSERT INTO "+violationsTable()+"(uuid,reason,time) VALUES(?,?,?)")){
                 ps.setString(1,uuid.toString());
                 ps.setString(2,reason.length()>255?reason.substring(0,255):reason);
@@ -181,9 +242,10 @@ public class HistoryManager{
         return 1;
     }
 
-    public synchronized @Nullable Lookup lookup(@NotNull String name){
-        try{
-            final Connection con=connection();
+    public @Nullable Lookup lookup(@NotNull String name){
+        flush();
+        try(Handle h=open()){
+            final Connection con=h.c;
             String uuid=null;
             int joins=0;
             long first=0,last=0;
@@ -222,11 +284,12 @@ public class HistoryManager{
     }
 
     /** Écrit l'historique depuis "since" au format CSV. Renvoie le nombre de lignes écrites. */
-    public synchronized int exportCsv(long since,@NotNull java.io.Writer out)throws java.io.IOException{
+    public int exportCsv(long since,@NotNull java.io.Writer out)throws java.io.IOException{
+        flush();
         int count=0;
         out.write("uuid,name,brand,bedrock,date\n");
         final java.text.SimpleDateFormat fmt=new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
-        try(PreparedStatement ps=connection().prepareStatement("SELECT uuid,name,brand,bedrock,time FROM "+table()+" WHERE time>=? ORDER BY time DESC")){
+        try(Handle h=open();PreparedStatement ps=h.c.prepareStatement("SELECT uuid,name,brand,bedrock,time FROM "+table()+" WHERE time>=? ORDER BY time DESC")){
             ps.setLong(1,since);
             try(ResultSet rs=ps.executeQuery()){
                 while(rs.next()){
@@ -245,9 +308,15 @@ public class HistoryManager{
         return value;
     }
 
-    public synchronized void close(){
+    public void close(){
+        flush();
+        if(pool!=null)pool.close();
+        sqliteLock.lock();
         try{
             if(connection!=null)connection.close();
-        }catch(SQLException ignored){}
+        }catch(SQLException ignored){
+        }finally{
+            sqliteLock.unlock();
+        }
     }
 }
