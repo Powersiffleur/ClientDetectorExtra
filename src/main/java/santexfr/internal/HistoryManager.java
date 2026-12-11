@@ -40,11 +40,14 @@ public class HistoryManager{
             try(Statement st=con.createStatement()){
                 if(mysql){
                     st.executeUpdate("CREATE TABLE IF NOT EXISTS cde_history (uuid VARCHAR(36) NOT NULL, name VARCHAR(16) NOT NULL, brand VARCHAR(255) NOT NULL, bedrock TINYINT NOT NULL, time BIGINT NOT NULL, INDEX idx_uuid (uuid), INDEX idx_name (name), INDEX idx_time (time))");
+                    st.executeUpdate("CREATE TABLE IF NOT EXISTS cde_violations (uuid VARCHAR(36) NOT NULL, reason VARCHAR(255) NOT NULL, time BIGINT NOT NULL, INDEX idx_v_uuid (uuid))");
                 }else{
                     st.executeUpdate("CREATE TABLE IF NOT EXISTS history (uuid TEXT NOT NULL, name TEXT NOT NULL, brand TEXT NOT NULL, bedrock INTEGER NOT NULL, time INTEGER NOT NULL)");
                     st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_history_uuid ON history(uuid)");
                     st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_history_name ON history(name)");
                     st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_history_time ON history(time)");
+                    st.executeUpdate("CREATE TABLE IF NOT EXISTS violations (uuid TEXT NOT NULL, reason TEXT NOT NULL, time INTEGER NOT NULL)");
+                    st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_violations_uuid ON violations(uuid)");
                 }
             }
             plugin.getLogger().info("Historique connecté ("+(mysql?"MySQL":"SQLite")+").");
@@ -130,6 +133,116 @@ public class HistoryManager{
             plugin.getLogger().warning("Erreur historique (stats) : "+e.getMessage());
         }
         return 0;
+    }
+
+    private @NotNull String violationsTable(){
+        return mysql?"cde_violations":"violations";
+    }
+
+    /** Résumé d'un joueur pour /cdetect lookup. */
+    public record Lookup(int joins,long firstSeen,long lastSeen,@NotNull String lastBrand,boolean lastBedrock,@NotNull Map<String,Integer> brands,int violations){}
+
+    /** Supprime l'historique (et les infractions) plus ancien qu'une date. Renvoie le nombre de lignes supprimées. */
+    public synchronized int purge(long before){
+        int removed=0;
+        try{
+            for(final String t:new String[]{table(),violationsTable()}){
+                try(PreparedStatement ps=connection().prepareStatement("DELETE FROM "+t+" WHERE time<?")){
+                    ps.setLong(1,before);
+                    removed+=ps.executeUpdate();
+                }
+            }
+        }catch(SQLException e){
+            plugin.getLogger().warning("Erreur historique (purge) : "+e.getMessage());
+        }
+        return removed;
+    }
+
+    /** Enregistre une infraction et renvoie le nombre d'infractions du joueur depuis "since" (celle-ci comprise). */
+    public synchronized int addViolation(@NotNull UUID uuid,@NotNull String reason,long since){
+        try{
+            final Connection con=connection();
+            try(PreparedStatement ps=con.prepareStatement("INSERT INTO "+violationsTable()+"(uuid,reason,time) VALUES(?,?,?)")){
+                ps.setString(1,uuid.toString());
+                ps.setString(2,reason.length()>255?reason.substring(0,255):reason);
+                ps.setLong(3,System.currentTimeMillis());
+                ps.executeUpdate();
+            }
+            try(PreparedStatement ps=con.prepareStatement("SELECT COUNT(*) FROM "+violationsTable()+" WHERE uuid=? AND time>=?")){
+                ps.setString(1,uuid.toString());
+                ps.setLong(2,since);
+                try(ResultSet rs=ps.executeQuery()){
+                    if(rs.next())return rs.getInt(1);
+                }
+            }
+        }catch(SQLException e){
+            plugin.getLogger().warning("Erreur historique (violation) : "+e.getMessage());
+        }
+        return 1;
+    }
+
+    public synchronized @Nullable Lookup lookup(@NotNull String name){
+        try{
+            final Connection con=connection();
+            String uuid=null;
+            int joins=0;
+            long first=0,last=0;
+            String lastBrand="";
+            boolean lastBedrock=false;
+            final Map<String,Integer> brands=new LinkedHashMap<>();
+            try(PreparedStatement ps=con.prepareStatement("SELECT uuid,brand,bedrock,time FROM "+table()+" WHERE name=? ORDER BY time DESC")){
+                ps.setString(1,name.toLowerCase());
+                try(ResultSet rs=ps.executeQuery()){
+                    while(rs.next()){
+                        if(joins==0){
+                            uuid=rs.getString(1);
+                            lastBrand=rs.getString(2);
+                            lastBedrock=rs.getInt(3)==1;
+                            last=rs.getLong(4);
+                        }
+                        joins++;
+                        first=rs.getLong(4);
+                        brands.merge(rs.getString(2),1,Integer::sum);
+                    }
+                }
+            }
+            if(joins==0)return null;
+            int violations=0;
+            try(PreparedStatement ps=con.prepareStatement("SELECT COUNT(*) FROM "+violationsTable()+" WHERE uuid=?")){
+                ps.setString(1,uuid);
+                try(ResultSet rs=ps.executeQuery()){
+                    if(rs.next())violations=rs.getInt(1);
+                }
+            }
+            return new Lookup(joins,first,last,lastBrand,lastBedrock,brands,violations);
+        }catch(SQLException e){
+            plugin.getLogger().warning("Erreur historique (lookup) : "+e.getMessage());
+            return null;
+        }
+    }
+
+    /** Écrit l'historique depuis "since" au format CSV. Renvoie le nombre de lignes écrites. */
+    public synchronized int exportCsv(long since,@NotNull java.io.Writer out)throws java.io.IOException{
+        int count=0;
+        out.write("uuid,name,brand,bedrock,date\n");
+        final java.text.SimpleDateFormat fmt=new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
+        try(PreparedStatement ps=connection().prepareStatement("SELECT uuid,name,brand,bedrock,time FROM "+table()+" WHERE time>=? ORDER BY time DESC")){
+            ps.setLong(1,since);
+            try(ResultSet rs=ps.executeQuery()){
+                while(rs.next()){
+                    out.write(rs.getString(1)+","+rs.getString(2)+","+csv(rs.getString(3))+","+(rs.getInt(4)==1)+","+fmt.format(new java.util.Date(rs.getLong(5)))+"\n");
+                    count++;
+                }
+            }
+        }catch(SQLException e){
+            throw new java.io.IOException(e.getMessage(),e);
+        }
+        return count;
+    }
+
+    static @NotNull String csv(@NotNull String value){
+        if(value.contains(",")||value.contains("\"")||value.contains("\n"))return "\""+value.replace("\"","\"\"")+"\"";
+        return value;
     }
 
     public synchronized void close(){
