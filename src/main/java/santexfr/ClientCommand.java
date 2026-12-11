@@ -38,6 +38,11 @@ public class ClientCommand implements CommandExecutor{
         }
     }
 
+    private static @NotNull String csv(@NotNull String value){
+        if(value.contains(",")||value.contains("\"")||value.contains("\n"))return "\""+value.replace("\"","\"\"")+"\"";
+        return value;
+    }
+
     /** "30m", "24h", "7d", "2w" -> millisecondes, ou -1 si invalide. */
     static long parseDuration(@NotNull String input){
         final java.util.regex.Matcher m=java.util.regex.Pattern.compile("(\\d+)([mhdw])").matcher(input.toLowerCase());
@@ -158,7 +163,7 @@ public class ClientCommand implements CommandExecutor{
                     return true;
                 }
                 final String name=args[1];
-                final int limit=Math.max(1,instance.getConfig().getInt("history.max-entries-shown",10));
+                final int limit=instance.getSettings().historyMaxShown;
                 ClientDetectorExtra.getServerImplementation().async().runNow(()->{
                     final List<santexfr.api.HistoryEntry> entries=history.getHistory(name,limit);
                     final SimpleDateFormat fmt=new SimpleDateFormat("dd/MM/yyyy HH:mm");
@@ -174,6 +179,87 @@ public class ClientCommand implements CommandExecutor{
                                     .replace("%is_bedrock%",instance.yesNo(e.bedrock())));
                     }
                     lines.forEach(s::sendMessage);
+                });
+                return true;
+            }
+            case "lookup"->{
+                if(args.length<2)break;
+                final HistoryManager history=instance.getHistoryManager();
+                if(history==null){
+                    s.sendMessage(instance.getMessage("history-disabled"));
+                    return true;
+                }
+                final String name=args[1];
+                ClientDetectorExtra.getServerImplementation().async().runNow(()->{
+                    final HistoryManager.Lookup l=history.lookup(name);
+                    if(l==null){
+                        s.sendMessage(instance.getMessage("history-empty"));
+                        return;
+                    }
+                    final SimpleDateFormat fmt=new SimpleDateFormat("dd/MM/yyyy HH:mm");
+                    final List<Map.Entry<String,Integer>> brands=new ArrayList<>(l.brands().entrySet());
+                    brands.sort(Map.Entry.<String,Integer>comparingByValue().reversed());
+                    final List<String> parts=new ArrayList<>();
+                    for(final Map.Entry<String,Integer> b:brands)parts.add(b.getKey()+" §8(§a"+b.getValue()+"§8)§f");
+                    final Player online=Bukkit.getPlayerExact(name);
+                    for(final String line:instance.getMessageList("lookup")){
+                        s.sendMessage(line
+                                .replace("%player%",name)
+                                .replace("%status%",instance.getRawMessage(online!=null?"lookup-online":"lookup-offline"))
+                                .replace("%last_brand%",l.lastBrand())
+                                .replace("%is_bedrock%",instance.yesNo(l.lastBedrock()))
+                                .replace("%joins%",String.valueOf(l.joins()))
+                                .replace("%first_seen%",fmt.format(new Date(l.firstSeen())))
+                                .replace("%last_seen%",fmt.format(new Date(l.lastSeen())))
+                                .replace("%brands%",String.join("§7, §f",parts))
+                                .replace("%violations%",String.valueOf(l.violations())));
+                    }
+                });
+                return true;
+            }
+            case "export"->{
+                final String what=args.length>1?args[1].toLowerCase():"";
+                if(!what.equals("history")&&!what.equals("stats"))break;
+                final long duration=args.length>2?parseDuration(args[2]):0;
+                if(duration<0){
+                    s.sendMessage(instance.getMessage("stats-bad-duration"));
+                    return true;
+                }
+                final HistoryManager history=instance.getHistoryManager();
+                if(history==null&&(what.equals("history")||duration>0)){
+                    s.sendMessage(instance.getMessage("history-disabled"));
+                    return true;
+                }
+                //Stats en ligne : calculées maintenant, sur le thread de la commande
+                final Map<String,Integer> online=ClientDetectorExtra.getApi().getGlobalStats();
+                ClientDetectorExtra.getServerImplementation().async().runNow(()->{
+                    final java.io.File dir=new java.io.File(instance.getDataFolder(),"exports");
+                    dir.mkdirs();
+                    final String stamp=new SimpleDateFormat("yyyyMMdd-HHmmss").format(new Date());
+                    final java.io.File file=new java.io.File(dir,what+"-"+stamp+".csv");
+                    try(java.io.Writer w=new java.io.OutputStreamWriter(new java.io.FileOutputStream(file),java.nio.charset.StandardCharsets.UTF_8)){
+                        final int rows;
+                        if(what.equals("history")){
+                            rows=history.exportCsv(duration>0?System.currentTimeMillis()-duration:0L,w);
+                        }else{
+                            final Map<String,Integer> stats;
+                            if(duration>0){
+                                stats=new HashMap<>();
+                                history.getStatsSince(System.currentTimeMillis()-duration).forEach((b,c)->
+                                        stats.merge(ClientDetectorExtra.getApi().getBaseBrand(b),c,Integer::sum));
+                            }else stats=online;
+                            w.write("client,players\n");
+                            final List<Map.Entry<String,Integer>> sorted=new ArrayList<>(stats.entrySet());
+                            sorted.sort(Map.Entry.<String,Integer>comparingByValue().reversed());
+                            for(final Map.Entry<String,Integer> en:sorted)w.write(csv(en.getKey())+","+en.getValue()+"\n");
+                            rows=sorted.size();
+                        }
+                        s.sendMessage(instance.getMessage("export-done")
+                                .replace("%rows%",String.valueOf(rows))
+                                .replace("%file%","plugins/"+instance.getName()+"/exports/"+file.getName()));
+                    }catch(Exception ex){
+                        s.sendMessage(instance.getMessage("export-error").replace("%error%",String.valueOf(ex.getMessage())));
+                    }
                 });
                 return true;
             }
