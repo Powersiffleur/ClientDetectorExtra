@@ -54,6 +54,7 @@ public class DetectorManager implements Listener{
             final ClientDetectorAPI api = ClientDetectorExtra.getApi();
             final String brand = api.getClientBrand(p);
             final boolean bedrock = api.isBedrock(p);
+            instance.debug("Connexion de " + pName + " : brand=\"" + brand + "\", bedrock=" + bedrock);
 
             updateBrand(p, brand);
 
@@ -167,8 +168,37 @@ public class DetectorManager implements Listener{
         });
     }
 
+    /** Kicks récents (horodatages) par joueur, pour détecter les reconnexions en boucle. */
+    private static final Map<UUID, Deque<Long>> recentKicks = new ConcurrentHashMap<>();
+
+    /** Enregistre un kick et renvoie le nombre de kicks dans la fenêtre configurée. */
+    private static int recordKick(UUID uuid, int windowMinutes) {
+        final long now = System.currentTimeMillis();
+        final long since = now - windowMinutes * 60_000L;
+        final Deque<Long> kicks = recentKicks.computeIfAbsent(uuid, k -> new java.util.concurrent.ConcurrentLinkedDeque<>());
+        kicks.addLast(now);
+        while (!kicks.isEmpty() && kicks.peekFirst() < since) kicks.pollFirst();
+        return kicks.size();
+    }
+
     private static void executeActions(ClientDetectorExtra instance, Player p, String detail, String alertKey, List<String> actions, int strike) {
-        final int delay = instance.getSettings().kickDelaySeconds;
+        final Settings st = instance.getSettings();
+
+        // Reconnexions en boucle : après X kicks en Y minutes, on applique les actions "repeat-offender"
+        if (st.repeatEnabled && actions.stream().anyMatch(a -> a.trim().toUpperCase().startsWith("KICK"))) {
+            final int kicks = recordKick(p.getUniqueId(), st.repeatWithinMinutes);
+            instance.debug(p.getName() + " : kick n°" + kicks + " en " + st.repeatWithinMinutes + " min (seuil " + st.repeatKicks + ")");
+            if (kicks >= st.repeatKicks && !st.repeatActions.isEmpty()) {
+                recentKicks.remove(p.getUniqueId());
+                instance.broadcastAdmins(instance.getPrefix() + instance.getRawMessage("alert-repeat")
+                        .replace("%player%", p.getName()).replace("%kicks%", String.valueOf(kicks))
+                        .replace("%minutes%", String.valueOf(st.repeatWithinMinutes)));
+                actions = st.repeatActions;
+            }
+        }
+        instance.debug("Actions pour " + p.getName() + " (" + detail + ", infraction " + strike + ") : " + actions);
+
+        final int delay = st.kickDelaySeconds;
         boolean graceShown = false;
 
         for (String action : actions) {
@@ -187,8 +217,7 @@ public class DetectorManager implements Listener{
                 case "KICK" -> runLater(p, delayTicks, () -> p.kick(value.isEmpty()
                         ? net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection().deserialize(instance.getRawMessage("blacklist-default-kick"))
                         : net.kyori.adventure.text.minimessage.MiniMessage.miniMessage().deserialize(value)));
-                case "BAN" -> runLater(p, delayTicks, () -> ClientDetectorExtra.getServerImplementation().global().run(() ->
-                        Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "ban " + p.getName() + " " + value)));
+                case "BAN" -> runLater(p, delayTicks, () -> santexfr.utils.BanHandler.ban(p, value));
                 case "COMMAND" -> ClientDetectorExtra.getServerImplementation().global().run(() ->
                         Bukkit.dispatchCommand(Bukkit.getConsoleSender(), value));
                 case "MESSAGE" -> ClientDetectorExtra.getServerImplementation().entity(p).run(() ->

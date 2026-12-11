@@ -8,6 +8,21 @@ import java.util.*;
 
 /** Valeurs de config.yml lues une seule fois au chargement / reload, pour ne pas relire la config à chaque joueur. */
 public final class Settings{
+    public final boolean debug;
+
+    //BAN
+    /** auto, litebans, advancedban, vanilla ou custom */
+    public final String banPlugin;
+    public final String banDuration;
+    public final String customBanCommand;
+    public final String customTempBanCommand;
+
+    //REPEAT OFFENDER (reconnexions après kick)
+    public final boolean repeatEnabled;
+    public final int repeatKicks;
+    public final int repeatWithinMinutes;
+    public final List<String> repeatActions;
+
     //HISTORY
     public final boolean historyAlertOnChange;
     public final int historyMaxShown;
@@ -41,6 +56,18 @@ public final class Settings{
     public final LinkedHashMap<String,String> brandAliases;
 
     public Settings(@NotNull FileConfiguration c){
+        debug=c.getBoolean("debug",false);
+
+        banPlugin=c.getString("blacklist.ban.plugin","auto").toLowerCase();
+        banDuration=c.getString("blacklist.ban.duration","");
+        customBanCommand=c.getString("blacklist.ban.custom-command","ban %player% %reason%");
+        customTempBanCommand=c.getString("blacklist.ban.custom-temp-command","tempban %player% %duration% %reason%");
+
+        repeatEnabled=c.getBoolean("blacklist.repeat-offender.enabled",false);
+        repeatKicks=Math.max(1,c.getInt("blacklist.repeat-offender.kicks",3));
+        repeatWithinMinutes=Math.max(1,c.getInt("blacklist.repeat-offender.within-minutes",10));
+        repeatActions=List.copyOf(c.getStringList("blacklist.repeat-offender.actions"));
+
         historyAlertOnChange=c.getBoolean("history.alert-on-change",true);
         historyMaxShown=Math.max(1,c.getInt("history.max-entries-shown",10));
         historyRetentionDays=c.getInt("history.retention-days",90);
