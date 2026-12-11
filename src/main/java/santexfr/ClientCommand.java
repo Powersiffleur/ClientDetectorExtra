@@ -16,6 +16,41 @@ import java.util.*;
 public class ClientCommand implements CommandExecutor{
     private static final int BAR_LENGTH=10;
 
+    /** Envoie les lignes de stats triées avec barre de progression. */
+    private static void sendStats(@NotNull CommandSender s,@NotNull String header,@NotNull Map<String,Integer> stats,int total){
+        final ClientDetectorExtra instance=ClientDetectorExtra.getInstance();
+        s.sendMessage(header);
+        if(total==0||stats.isEmpty()){
+            s.sendMessage(instance.getMessage("stats-empty"));
+            return;
+        }
+        final List<Map.Entry<String,Integer>> sorted=new ArrayList<>(stats.entrySet());
+        sorted.sort(Map.Entry.<String,Integer>comparingByValue().reversed());
+        for(final Map.Entry<String,Integer> entry:sorted){
+            final double percent=Math.min(100.0,(entry.getValue()*100.0)/total);
+            final int filled=(int)Math.round(percent/100.0*BAR_LENGTH);
+            final String bar="§a"+"█".repeat(filled)+"§8"+"█".repeat(BAR_LENGTH-filled);
+            s.sendMessage(instance.getRawMessage("stats-line")
+                    .replace("%brand%",entry.getKey())
+                    .replace("%count%",String.valueOf(entry.getValue()))
+                    .replace("%bar%",bar)
+                    .replace("%percent%",String.format("%.1f",percent)));
+        }
+    }
+
+    /** "30m", "24h", "7d", "2w" -> millisecondes, ou -1 si invalide. */
+    static long parseDuration(@NotNull String input){
+        final java.util.regex.Matcher m=java.util.regex.Pattern.compile("(\\d+)([mhdw])").matcher(input.toLowerCase());
+        if(!m.matches())return -1;
+        final long n=Long.parseLong(m.group(1));
+        return switch(m.group(2)){
+            case "m"->n*60_000L;
+            case "h"->n*3_600_000L;
+            case "d"->n*86_400_000L;
+            default->n*604_800_000L;
+        };
+    }
+
     @Override
     public boolean onCommand(@NotNull CommandSender s,@NotNull Command command,@NotNull String label,@NotNull String[] args){
         final ClientDetectorExtra instance=ClientDetectorExtra.getInstance();
@@ -29,24 +64,36 @@ public class ClientCommand implements CommandExecutor{
 
         switch(sub){
             case "stats"->{
-                final int total=Bukkit.getOnlinePlayers().size();
-                s.sendMessage(instance.getMessage("stats-header"));
-                if(total==0){
-                    s.sendMessage(instance.getMessage("stats-empty"));
+                if(args.length>1){
+                    final long duration=parseDuration(args[1]);
+                    if(duration<=0){
+                        s.sendMessage(instance.getMessage("stats-bad-duration"));
+                        return true;
+                    }
+                    final HistoryManager history=instance.getHistoryManager();
+                    if(history==null){
+                        s.sendMessage(instance.getMessage("history-disabled"));
+                        return true;
+                    }
+                    final String period=args[1];
+                    ClientDetectorExtra.getServerImplementation().async().runNow(()->{
+                        final long since=System.currentTimeMillis()-duration;
+                        final Map<String,Integer> merged=new HashMap<>();
+                        history.getStatsSince(since).forEach((brand,count)->
+                                merged.merge(ClientDetectorExtra.getApi().getBaseBrand(brand),count,Integer::sum));
+                        sendStats(s,instance.getMessage("stats-header-period").replace("%period%",period),merged,history.getUniquePlayersSince(since));
+                    });
                     return true;
                 }
-                final List<Map.Entry<String,Integer>> sorted=new ArrayList<>(ClientDetectorExtra.getApi().getGlobalStats().entrySet());
-                sorted.sort(Map.Entry.<String,Integer>comparingByValue().reversed());
-                for(final Map.Entry<String,Integer> entry:sorted){
-                    final double percent=(entry.getValue()*100.0)/total;
-                    final int filled=(int)Math.round(percent/100.0*BAR_LENGTH);
-                    final String bar="§a"+"█".repeat(filled)+"§8"+"█".repeat(BAR_LENGTH-filled);
-                    s.sendMessage(instance.getRawMessage("stats-line")
-                            .replace("%brand%",entry.getKey())
-                            .replace("%count%",String.valueOf(entry.getValue()))
-                            .replace("%bar%",bar)
-                            .replace("%percent%",String.format("%.1f",percent)));
+                sendStats(s,instance.getMessage("stats-header"),ClientDetectorExtra.getApi().getGlobalStats(),Bukkit.getOnlinePlayers().size());
+                return true;
+            }
+            case "alerts"->{
+                if(!(s instanceof Player p)){
+                    s.sendMessage(instance.getMessage("player-only"));
+                    return true;
                 }
+                s.sendMessage(instance.getMessage(instance.toggleAlerts(p)?"alerts-on":"alerts-off"));
                 return true;
             }
             case "reload"->{
@@ -113,14 +160,14 @@ public class ClientCommand implements CommandExecutor{
                 final String name=args[1];
                 final int limit=Math.max(1,instance.getConfig().getInt("history.max-entries-shown",10));
                 ClientDetectorExtra.getServerImplementation().async().runNow(()->{
-                    final List<HistoryManager.Entry> entries=history.getHistory(name,limit);
+                    final List<santexfr.api.HistoryEntry> entries=history.getHistory(name,limit);
                     final SimpleDateFormat fmt=new SimpleDateFormat("dd/MM/yyyy HH:mm");
                     final List<String> lines=new ArrayList<>();
                     if(entries.isEmpty()){
                         lines.add(instance.getMessage("history-empty"));
                     }else{
                         lines.add(instance.getMessage("history-header").replace("%player%",name));
-                        for(final HistoryManager.Entry e:entries)
+                        for(final santexfr.api.HistoryEntry e:entries)
                             lines.add(instance.getRawMessage("history-line")
                                     .replace("%date%",fmt.format(new Date(e.time())))
                                     .replace("%brand%",e.brand())

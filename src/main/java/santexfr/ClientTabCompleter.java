@@ -14,10 +14,11 @@ public class ClientTabCompleter implements org.bukkit.command.TabCompleter{
     @Override
     public@Nullable List<@NotNull String>onTabComplete(@NotNull CommandSender s,@NotNull Command c,@NotNull String l,@NotNull String[]args){
         if(!s.hasPermission(ClientDetectorExtra.getInstance().getAdminPermission()))return Collections.emptyList();
-        if(args.length==1)return filter(Arrays.asList("info","list","mods","history","gui","stats","dump","reload"),args[0]);
+        if(args.length==1)return filter(Arrays.asList("info","list","mods","history","gui","stats","alerts","dump","reload"),args[0]);
         if(args.length==2){
             final String sub=args[0].toLowerCase();
             if(sub.equals("info")||sub.equals("check")||sub.equals("mods")||sub.equals("history"))return null;
+            if(sub.equals("stats"))return filter(Arrays.asList("24h","7d","30d"),args[1]);
             if(sub.equals("list")){
                 final List<String> brands=new java.util.ArrayList<>(ClientDetectorExtra.getApi().getActiveClientBrands());
                 brands.add("bedrock");
