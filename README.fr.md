@@ -14,6 +14,8 @@
 - **📱 Support Geyser/Bedrock :** Détecte automatiquement si un joueur provient de l'édition Bedrock (via l'API Floodgate si elle est installée).
 - **📢 Notifications & Embeds Discord :** Alertes configurables en jeu, sur la console et sur Discord (embeds avec couleurs, avatar et champs). Chaque admin peut couper ses propres alertes.
 - **⛔ Blacklist / Whitelist & Actions Automatiques :** Blocage de clients **et de mods** non autorisés, ou autorisation de certains clients uniquement, avec sanctions personnalisées (`KICK`, `BAN`, `COMMAND`, `MESSAGE`, `NOTIFY`).
+- **🔨 Intégration LiteBans / AdvancedBan :** Les actions `BAN` passent par ton plugin de sanctions (avec raison et durée), ou par les bans temporaires de Paper en vanilla.
+- **🔁 Récidive :** Un joueur kick X fois en Y minutes (qui se reconnecte en boucle) reçoit automatiquement une sanction plus lourde.
 - **📈 Sanctions graduées :** Avertissement, puis kick, puis ban : chaque infraction est comptée et a ses propres actions.
 - **👀 Mode observation & délai de grâce :** Teste ta blacklist sans sanctionner personne, et laisse quelques secondes au joueur (titre à l'écran) avant un kick ou un ban.
 - **📋 Export de Rapport (Dump) :** Génération rapide de rapports de données en ligne via l'API `pastes.dev`.
@@ -26,6 +28,7 @@
 - **🧩 Détection des mods :** Liste les mods d'un joueur grâce aux canaux enregistrés par son client.
 - **🔌 PlaceholderAPI :** Placeholders prêts à l'emploi pour tes scoreboards, TAB, etc.
 - **🌍 Multi-langue :** Messages en français et en anglais (`lang/fr.yml`, `lang/en.yml`), entièrement personnalisables.
+- **🐞 Mode debug :** `debug: true` affiche tout dans la console (brand reçu, canaux, actions) pour signaler un bug facilement.
 - **🔔 Mises à jour automatiques :** Vérification toutes les 6h et notification cliquable aux administrateurs.
 
 ---
@@ -37,9 +40,10 @@
 | **Version Java** | Java 21 |
 | **API Minecraft** | Paper / Folia 1.17+ |
 | **Forks Supportés** | Paper, Folia, Canvas, Purpur, Pufferfish |
-| **Dépendances Shaded** | `foliascheduler`, `fastboard`, `bStats` |
+| **Dépendances Shaded** | `foliascheduler`, `fastboard`, `bStats`, `HikariCP` |
 | **Dépendances Optionnelles** | `PlaceholderAPI`, `Floodgate` |
-| **Stockage** | SQLite (par défaut) ou MySQL |
+| **Stockage** | SQLite (par défaut) ou MySQL (pool HikariCP, écritures groupées) |
+| **Plugins de ban** | LiteBans, AdvancedBan, vanilla (bans temporaires Paper) ou commande personnalisée |
 
 ---
 
@@ -181,6 +185,8 @@ check-for-update: true
 notify-console: true
 notify-admin: true
 permission: "clientdetector.admin"
+# Logs détaillés dans la console (brand reçu, canaux, actions...). À activer pour signaler un bug.
+debug: false
 
 # Langue des messages : fr ou en (fichiers dans plugins/ClientDetectorExtra/lang/)
 # Une ancienne section "messages:" ici reste prise en compte et surcharge le fichier de langue.
@@ -198,6 +204,7 @@ history:
     username: "root"
     password: ""
     ssl: false
+    pool-size: 5 # Connexions MySQL simultanées (HikariCP)
   alert-on-change: true
   max-entries-shown: 10
   # Supprime au démarrage l'historique plus vieux que X jours (0 = jamais)
@@ -254,6 +261,24 @@ blacklist:
   observe-only: false
   # Secondes affichées à l'écran du joueur avant un KICK ou un BAN (0 = immédiat)
   kick-delay-seconds: 5
+  # Commande utilisée par l'action BAN
+  ban:
+    # auto (LiteBans > AdvancedBan > vanilla), litebans, advancedban, vanilla ou custom
+    plugin: auto
+    # Durée par défaut (ex : 7d, 12h). Vide = permanent. Le /ban vanilla ne gère pas la durée.
+    # Une action peut avoir sa propre durée : "BAN:7d:raison"
+    duration: ""
+    # Utilisées seulement avec plugin: custom
+    custom-command: "ban %player% %reason%"
+    custom-temp-command: "tempban %player% %duration% %reason%"
+  # Sanction automatique si un joueur se fait kick X fois en Y minutes (il se reconnecte en boucle)
+  repeat-offender:
+    enabled: true
+    kicks: 3
+    within-minutes: 10
+    actions:
+      - "NOTIFY"
+      - "BAN:1d:Reconnexions répétées avec un client non autorisé"
   allowed-brands:
     - "vanilla"
     - "fabric"

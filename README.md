@@ -8,7 +8,7 @@
 
 ## 🚀 Features
 
-- **⚡ Extreme Performance:** Messages and config are cached, so nothing is read from disk while players join.
+- **⚡ Extreme Performance:** Messages and config are cached, and history writes are batched, so joins stay lag-free even after a restart.
 - **🌌 Folia Compatibility:** Uses `foliascheduler` for thread-safe execution on multi-threaded servers.
 - **🎨 Full HEX & MiniMessage:** Hexadecimal colors, gradients, clickable links and hover text.
 - **🌍 Multi-Language:** English & French out of the box (`lang/en.yml`, `lang/fr.yml`), every message is customizable.
@@ -21,12 +21,15 @@
 - **🔄 Client Change Alerts:** Get alerted when a player switches client between two logins or during a session.
 - **📢 Notifications & Discord Embeds:** In-game, console and Discord alerts (colors, player avatar, fields). Each admin can toggle their own alerts.
 - **⛔ Blacklist / Whitelist & Automated Actions:** Block forbidden clients **and mods**, or only allow specific clients, with custom actions (`KICK`, `BAN`, `COMMAND`, `MESSAGE`, `NOTIFY`).
+- **🔨 LiteBans / AdvancedBan Integration:** `BAN` actions use your punishment plugin (with reason and duration), or Paper's temporary bans in vanilla.
+- **🔁 Repeat Offenders:** A player kicked X times in Y minutes (rejoining in a loop) automatically gets a harsher punishment.
 - **📈 Graduated Punishments:** Warning, then kick, then ban: every strike is counted and has its own actions.
 - **👀 Observe Mode & Grace Delay:** Test your blacklist without punishing anyone, and give players a few seconds (on-screen title) before a kick or ban.
 - **🏷️ Configurable Client Names:** Aliases (`lunar` → `Lunar Client`) are set in the config, no update needed.
 - **🔌 PlaceholderAPI Support:** Ready-to-use placeholders for scoreboards, TAB, holograms...
 - **📋 Online Stats Dump:** Export statistics and connected players to `pastes.dev`.
 - **🖱️ Admin GUI:** Teleport to, kick, copy the UUID, or browse the mods and history of any player.
+- **🐞 Debug Mode:** `debug: true` logs everything (received brand, channels, actions) to help you report bugs.
 - **🔔 Update Checker:** Checks every 6 hours and notifies admins with a clickable download link.
 
 ---
@@ -38,9 +41,10 @@
 | **Java Version** | Java 21 |
 | **Minecraft API** | Paper / Folia 1.17+ |
 | **Supported Forks** | Paper, Folia, Canvas, Purpur, Pufferfish |
-| **Shaded Dependencies** | `foliascheduler`, `fastboard`, `bStats` |
+| **Shaded Dependencies** | `foliascheduler`, `fastboard`, `bStats`, `HikariCP` |
 | **Optional Dependencies** | `PlaceholderAPI`, `Floodgate` |
-| **Storage** | SQLite (default) or MySQL |
+| **Storage** | SQLite (default) or MySQL (HikariCP pool, batched writes) |
+| **Ban Plugins** | LiteBans, AdvancedBan, vanilla (Paper temp bans) or custom command |
 
 ---
 
@@ -174,6 +178,8 @@ check-for-update: true
 notify-console: true
 notify-admin: true
 permission: "clientdetector.admin"
+# Detailed console logs (received brand, channels, actions...). Enable it to report a bug.
+debug: false
 
 # Message language: fr or en (files in plugins/ClientDetectorExtra/lang/)
 # An old "messages:" section here is still supported and overrides the language file.
@@ -191,6 +197,7 @@ history:
     username: "root"
     password: ""
     ssl: false
+    pool-size: 5 # Simultaneous MySQL connections (HikariCP)
   alert-on-change: true
   max-entries-shown: 10
   # Deletes history older than X days on startup (0 = never)
@@ -247,6 +254,24 @@ blacklist:
   observe-only: false
   # Seconds shown on the player's screen before a KICK or a BAN (0 = instant)
   kick-delay-seconds: 5
+  # Command used by the BAN action
+  ban:
+    # auto (LiteBans > AdvancedBan > vanilla), litebans, advancedban, vanilla or custom
+    plugin: auto
+    # Default duration (e.g. 7d, 12h). Empty = permanent. Vanilla /ban doesn't support durations.
+    # An action can have its own duration: "BAN:7d:reason"
+    duration: ""
+    # Only used with plugin: custom
+    custom-command: "ban %player% %reason%"
+    custom-temp-command: "tempban %player% %duration% %reason%"
+  # Automatic punishment if a player gets kicked X times in Y minutes (rejoining in a loop)
+  repeat-offender:
+    enabled: true
+    kicks: 3
+    within-minutes: 10
+    actions:
+      - "NOTIFY"
+      - "BAN:1d:Repeatedly rejoining with an unauthorized client"
   allowed-brands:
     - "vanilla"
     - "fabric"
