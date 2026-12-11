@@ -10,7 +10,33 @@ import java.util.*;
 
 @SuppressWarnings({"unused","UnusedReturnValue"})
 public class ClientDetectorProvider implements ClientDetectorAPI{
+    //Floodgate via réflexion : pas de dépendance à la compilation, et ça marche aussi sans Floodgate
+    private static Object floodgateApi;
+    private static java.lang.reflect.Method floodgateCheck;
+    private static boolean floodgateResolved;
+
+    private static synchronized void resolveFloodgate(){
+        if(floodgateResolved)return;
+        floodgateResolved=true;
+        if(Bukkit.getPluginManager().getPlugin("floodgate")==null)return;
+        try{
+            final Class<?> c=Class.forName("org.geysermc.floodgate.api.FloodgateApi");
+            floodgateApi=c.getMethod("getInstance").invoke(null);
+            floodgateCheck=c.getMethod("isFloodgatePlayer",UUID.class);
+            santexfr.ClientDetectorExtra.getInstance().getLogger().info("Floodgate détecté, utilisation de son API pour Bedrock.");
+        }catch(Throwable t){
+            floodgateApi=null;
+            floodgateCheck=null;
+        }
+    }
+
     public boolean isBedrock(@NotNull Player p){
+        resolveFloodgate();
+        if(floodgateCheck!=null){
+            try{
+                return (boolean)floodgateCheck.invoke(floodgateApi,p.getUniqueId());
+            }catch(Throwable ignored){}
+        }
         return p.getUniqueId().getMostSignificantBits()==0;
     }
 
@@ -29,17 +55,10 @@ public class ClientDetectorProvider implements ClientDetectorAPI{
     }
 
     public @NotNull String getBaseBrand(@NotNull String rawBrand) {
-        String lower = rawBrand.toLowerCase();
-        if (lower.contains("lunar")) return "Lunar Client";
-        if (lower.contains("fabric")) return "Fabric";
-        if (lower.contains("forge")) return "Forge";
-        if (lower.contains("geyser") || lower.contains("bedrock")) return "Bedrock Edition";
-        if (lower.contains("vanilla")) return "Vanilla";
-        if (lower.contains("optifine")) return "OptiFine";
-        if (lower.contains("labymod")) return "LabyMod";
-        if (lower.contains("feather")) return "Feather Client";
-        if (lower.contains("badlion")) return "Badlion Client";
-        if (lower.contains("meteor")) return "Meteor Client";
+        final String lower = rawBrand.toLowerCase();
+        for (Map.Entry<String, String> alias : santexfr.ClientDetectorExtra.getInstance().getSettings().brandAliases.entrySet()) {
+            if (lower.contains(alias.getKey())) return alias.getValue();
+        }
         return rawBrand.split(":")[0];
     }
 

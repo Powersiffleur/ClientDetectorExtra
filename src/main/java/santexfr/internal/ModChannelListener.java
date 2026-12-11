@@ -18,7 +18,7 @@ public class ModChannelListener implements Listener{
 
     @EventHandler
     public void onRegister(PlayerRegisterChannelEvent e){
-        if(!ClientDetectorExtra.getInstance().getConfig().getBoolean("mods.enabled",true))return;
+        if(!ClientDetectorExtra.getInstance().getSettings().modsEnabled)return;
         final String channel=e.getChannel();
         final int idx=channel.indexOf(':');
         final String namespace=(idx>0?channel.substring(0,idx):channel).toLowerCase();
@@ -44,7 +44,7 @@ public class ModChannelListener implements Listener{
 
     /** Espaces de noms détectés, hors ceux ignorés dans la config, triés. */
     public static @NotNull List<String> getMods(@NotNull Player p){
-        final List<String> ignored=ClientDetectorExtra.getInstance().getConfig().getStringList("mods.ignored");
+        final Set<String> ignored=ClientDetectorExtra.getInstance().getSettings().modsIgnored;
         final List<String> list=new ArrayList<>();
         for(final String m:mods.getOrDefault(p.getUniqueId(),Collections.emptySet()))
             if(!ignored.contains(m))list.add(m);

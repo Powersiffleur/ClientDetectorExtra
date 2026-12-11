@@ -37,6 +37,7 @@ public final class ClientDetectorExtra extends JavaPlugin{
     private List<String>webhookAlertBrands;
     private boolean webhookAlertChange;
     private boolean webhookEmbed;
+    private Settings settings;
     private org.bukkit.NamespacedKey alertsKey;
 
     private santexfr.internal.HistoryManager historyManager;
@@ -71,6 +72,14 @@ public final class ClientDetectorExtra extends JavaPlugin{
         if(getConfig().getBoolean("history.enabled",true)){
             historyManager=new santexfr.internal.HistoryManager(this);
             if(!historyManager.init())historyManager=null;
+            else if(settings.historyRetentionDays>0){
+                final int days=settings.historyRetentionDays;
+                final santexfr.internal.HistoryManager hm=historyManager;
+                getServerImplementation().async().runNow(()->{
+                    final int removed=hm.purge(System.currentTimeMillis()-days*86_400_000L);
+                    if(removed>0)getLogger().info("Historique : "+removed+" entrée(s) de plus de "+days+" jours supprimée(s).");
+                });
+            }
         }
 
         if(getServer().getPluginManager().getPlugin("PlaceholderAPI")!=null){
@@ -105,6 +114,7 @@ public final class ClientDetectorExtra extends JavaPlugin{
     //METHODS(CONFIG)
     public void loadConfiguration(){
         reloadConfig();
+        this.settings=new Settings(getConfig());
         this.checkForUpdate=getConfig().getBoolean("check-for-update",true);
         this.notifyConsole=getConfig().getBoolean("notify-console",true);
         this.notifyAdmin=getConfig().getBoolean("notify-admin",true);
@@ -207,6 +217,10 @@ public final class ClientDetectorExtra extends JavaPlugin{
 
     public boolean isWebhookAlertChange(){
         return webhookAlertChange;
+    }
+
+    public@NotNull Settings getSettings(){
+        return settings;
     }
 
     public boolean isWebhookEmbed(){

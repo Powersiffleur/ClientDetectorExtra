@@ -22,7 +22,7 @@ public class DiscordWebhook{
     public static void sendEmbed(String urlString,@NotNull String title,int color,@Nullable String avatarPlayer,@NotNull Map<String,String> fields){
         final StringBuilder json=new StringBuilder("{\"embeds\":[{\"title\":\"").append(escape(title)).append("\",\"color\":").append(color);
         if(avatarPlayer!=null){
-            final String avatarUrl=ClientDetectorExtra.getInstance().getConfig().getString("webhooks.embed.avatar-url","https://mc-heads.net/avatar/%player%/64");
+            final String avatarUrl=ClientDetectorExtra.getInstance().getSettings().embedAvatarUrl;
             if(!avatarUrl.isEmpty())json.append(",\"thumbnail\":{\"url\":\"").append(escape(avatarUrl.replace("%player%",avatarPlayer))).append("\"}");
         }
         json.append(",\"fields\":[");
