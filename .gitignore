@@ -111,3 +111,6 @@ buildNumber.properties
 
 # Common working directory
 run/
+
+# Textes de publication (Spigot, GitHub)
+publish/

@@ -10,10 +10,11 @@
 - **🌌 Compatibilité Folia :** Utilise `foliascheduler` pour une exécution thread-safe sur les serveurs multithreadés.
 - **🎨 Full HEX & MiniMessage :** Support complet des couleurs Hexadécimales, des dégradés (gradients) et des styles modernes.
 - **📱 Support Geyser/Bedrock :** Détecte automatiquement si un joueur provient de l'édition Bedrock.
-- **📢 Notifications & Webhooks :** Alertes configurables en jeu, sur la console et directement dans un salon Discord via Webhook.
-- **⛔ Blacklist & Actions Automatiques :** Restriction de clients/mods non autorisés avec sanctions personnalisées (`KICK`, `BAN`, `COMMAND`, `NOTIFY`).
+- **📢 Notifications & Embeds Discord :** Alertes configurables en jeu, sur la console et sur Discord (embeds avec couleurs, avatar et champs). Chaque admin peut couper ses propres alertes.
+- **⛔ Blacklist / Whitelist & Actions Automatiques :** Blocage de clients **et de mods** non autorisés, ou autorisation de certains clients uniquement, avec sanctions personnalisées (`KICK`, `BAN`, `COMMAND`, `NOTIFY`).
 - **📋 Export de Rapport (Dump) :** Génération rapide de rapports de données en ligne via l'API `pastes.dev`.
-- **📜 Historique des clients (SQLite) :** Chaque connexion est enregistrée, consultable avec `/cdetect history <joueur>`.
+- **📜 Historique des clients (SQLite / MySQL) :** Chaque connexion est enregistrée, consultable avec `/cdetect history <joueur>`. MySQL permet de partager l'historique entre plusieurs serveurs.
+- **📊 Stats sur la durée :** Clients les plus utilisés sur une période (`/cdetect stats 7d`).
 - **🔄 Alerte de changement de client :** Prévient le staff (jeu, console, Discord) quand un joueur change de client entre deux connexions ou en pleine partie.
 - **🧩 Détection des mods :** Liste les mods d'un joueur grâce aux canaux enregistrés par son client.
 - **🔌 PlaceholderAPI :** Placeholders prêts à l'emploi pour tes scoreboards, TAB, etc.
@@ -31,6 +32,7 @@
 | **Forks Supportés** | Paper, Folia, Canvas, Purpur, Pufferfish |
 | **Dépendances Shaded** | `foliascheduler`, `fastboard`, `bStats` |
 | **Dépendances Optionnelles** | `PlaceholderAPI`, `Floodgate` |
+| **Stockage** | SQLite (par défaut) ou MySQL |
 
 ---
 
@@ -59,7 +61,21 @@ public class MyListener implements Listener {
 }
 ```
 
-### 2. Méthodes de l'API
+### 2. Changement de client & mods
+```java
+@EventHandler
+public void onClientChange(PlayerClientChangeEvent event) {
+    // event.getOldBrand(), event.getNewBrand()
+    // event.isInGame() : true si changé en pleine partie, false si depuis la dernière connexion
+}
+
+@EventHandler
+public void onModsDetect(PlayerModsDetectEvent event) {
+    List<String> mods = event.getMods(); // déclenché quelques secondes après la connexion
+}
+```
+
+### 3. Méthodes de l'API
 ```java
 import santexfr.api.ClientDetectorAPI;
 import santexfr.ClientDetectorExtra;
@@ -87,6 +103,15 @@ stats.forEach((brandName, count) -> {
 
 // Nettoyer un nom de client complexe
 String cleanName = api.getBaseBrand("lunarclient:v1_20_4"); // Retourne "LunarClient"
+
+// Récupérer les mods détectés d'un joueur
+List<String> mods = api.getMods(player);
+
+// Lire l'historique des clients (async, SQLite ou MySQL)
+if (api.isHistoryEnabled()) {
+    api.getHistory("Notch", 10).thenAccept(entries -> entries.forEach(e ->
+            System.out.println(e.brand() + " | Bedrock: " + e.bedrock() + " | " + e.time())));
+}
 ```
 
 ---
@@ -100,7 +125,8 @@ String cleanName = api.getBaseBrand("lunarclient:v1_20_4"); // Retourne "LunarCl
 | `/cdetect mods <joueur>` | Affiche les mods détectés d'un joueur | `clientdetector.admin` |
 | `/cdetect history <joueur>` | Affiche l'historique des clients d'un joueur | `clientdetector.admin` |
 | `/cdetect gui` | Ouvre le menu interactif répertoriant les clients actifs | `clientdetector.admin` |
-| `/cdetect stats` | Affiche la répartition en % des clients sur le serveur | `clientdetector.admin` |
+| `/cdetect stats [durée]` | Répartition en % des clients, triée. Avec une durée (`30m`, `24h`, `7d`, `2w`), utilise l'historique | `clientdetector.admin` |
+| `/cdetect alerts` | Active/désactive tes propres alertes | `clientdetector.admin` |
 | `/cdetect dump` | Génère un rapport `pastes.dev` des statistiques actuelles | `clientdetector.admin` |
 | `/cdetect reload` | Recharge `config.yml` et les fichiers de langue | `clientdetector.admin` |
 
@@ -154,6 +180,15 @@ language: fr
 # Historique des clients (SQLite) + alerte quand un joueur change de client entre deux connexions
 history:
   enabled: true
+  # sqlite (fichier local) ou mysql (partagé entre plusieurs serveurs)
+  storage: sqlite
+  mysql:
+    host: "localhost"
+    port: 3306
+    database: "minecraft"
+    username: "root"
+    password: ""
+    ssl: false
   alert-on-change: true
   max-entries-shown: 10
 
@@ -175,15 +210,35 @@ webhooks:
     - "forge"
     - "fabric"
   alert-client-change: true # Alerte Discord quand un joueur change de client
+  alert-blacklist: true # Alerte Discord quand la blacklist se déclenche (action NOTIFY)
+  embed:
+    enabled: true # Messages en embed (couleurs, avatar, champs) au lieu de texte brut
+    avatar-url: "https://mc-heads.net/avatar/%player%/64" # Laisse vide pour ne pas afficher d'avatar
+    colors:
+      join: "#55FFFF"
+      change: "#FFAA00"
+      blacklist: "#FF5555"
 
 blacklist:
   enabled: true
+  # blacklist : les clients de "restricted-brands" sont sanctionnés
+  # whitelist : seuls les clients de "allowed-brands" sont autorisés
+  mode: blacklist
+  allowed-brands:
+    - "vanilla"
+    - "fabric"
+    - "forge"
+    - "lunarclient"
   # Mots-clés déclencheurs (insensible à la casse)
   restricted-brands:
     - "meteor"
     - "wurst"
     - "cheat"
-  # Actions déclenchées si un mot-clé correspond.
+  # Mods interdits (détectés via les canaux du client), quel que soit le mode
+  restricted-mods:
+    - "wurst"
+    - "meteor"
+  # Actions déclenchées si un client ou un mod est sanctionné.
   # Types disponibles : KICK, BAN, COMMAND, NOTIFY
   actions:
     - "NOTIFY" # Alerte les administrateurs en jeu
